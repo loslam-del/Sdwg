@@ -1,3 +1,0 @@
-# DTW character revisions
-
-Miku-DTW.glb remains unchanged. Sunny-DTW.glb and Niko-DTW.glb use the same underlying facial geometry and normals as Miku-DTW, with revised short hair silhouettes, narrower lower legs, reduced shoe depth and width, and matte hard-corner normals on clothing. Sunny retains his school vest, shirt and shorts; Niko retains his chestnut hair, brown jacket and jeans. Both retain the 129-joint skin and Reaction, Idle and Walk animations. The binary container and retained skin/animation counts were checked; visual rendering and Godot import have not been tested. These are standalone previews, not integrated into gameplay. The previous models are preserved.

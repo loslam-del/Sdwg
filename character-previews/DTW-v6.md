@@ -1,2 +1,0 @@
-# DTW V6 prototype
-Sunny and Niko use new layered hair mesh geometry and symmetric lowered upper-arm transforms based on V3. Miku-DTW.glb is unchanged. The front-view PNG is a software render from these GLBs, in rest pose. All models retain their 129-joint skeleton and Reaction, Idle and Walk clips. Animation playback and Godot integration remain untested. Earlier versions are retained. The hairstyles remain an approximation of the reference.
