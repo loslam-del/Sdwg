@@ -6,6 +6,7 @@ const HEROES := ["Нико", "Санни", "Мику"]
 var hero := 0
 var hero_models: Array[Node3D] = []
 var hero_sleeve: MeshInstance3D
+var hero_hand_skin: Array[MeshInstance3D] = []
 var hero_button: Button
 var static_boxes: Dictionary = {}
 var story_notes := ["Выйди из дома и осмотри город", "Осмотри мост на материк", "Найди вход в старую шахту", "Осмотри заброшенный тоннель", "Вернись домой"]
@@ -223,12 +224,12 @@ func _make_player() -> void:
 	hand = Node3D.new()
 	camera.add_child(hand)
 	hand.position = Vector3(0.36,-0.33,-0.63)
-	hero_sleeve = _box(hand,Vector3(0,-0.06,0.15),Vector3(0.18,0.19,0.42),Color("#2b8a80"))
-	hero_sleeve.rotation_degrees.x = -20
-	_box(hand,Vector3(0,0.015,-0.05),Vector3(0.16,0.14,0.24),Color("#e3b18a"))
-	_box(hand,Vector3(-0.09,0.02,-0.07),Vector3(0.065,0.1,0.13),Color("#dca781"))
+	hero_sleeve = _hero_limb(hand,Vector3(0,-0.13,0.36),Vector3(0,-0.01,0.07),0.105,0.081,_hero_color(0))
+	hero_hand_skin.append(_hero_oval(hand,Vector3(0,0.005,-0.055),Vector3(0.165,0.135,0.22),_hero_skin(0)))
+	hero_hand_skin.append(_hero_limb(hand,Vector3(-0.06,0.012,0.025),Vector3(-0.093,0.054,-0.073),0.033,0.027,_hero_skin(0)))
 	for k in range(4):
-		_box(hand,Vector3(-0.06+k*0.04,0.065,-0.15),Vector3(0.036,0.09,0.08),Color("#e9bb94"))
+		var x := -0.052+k*0.035
+		hero_hand_skin.append(_hero_limb(hand,Vector3(x,0.025,-0.104),Vector3(x,0.064,-0.151),0.024,0.018,_hero_skin(0)))
 	gun = Node3D.new()
 	hand.add_child(gun)
 
@@ -740,19 +741,8 @@ func _make_landmarks() -> void:
 		_box(self,h+Vector3(x,0.32,z),Vector3(0.3,0.2,0.5),Color("#847665"))
 	_sign(h+Vector3(0,3.45,5.1),"ДОМ")
 	for i in range(3):
-		var model := Node3D.new()
-		add_child(model)
+		var model := _make_hero_model(i)
 		model.position = h+Vector3(-3.7+i*3.7,0.35,-1.2)
-		_box(model,Vector3(0,0.94,0),Vector3(0.48,0.6,0.3),_hero_color(i))
-		_sphere(model,Vector3(0,1.48,0),Vector3(0.38,0.44,0.38),Color("#e2b38b"))
-		for side in [-1,1]:
-			_box(model,Vector3(side*0.13,0.37,0),Vector3(0.19,0.7,0.22),Color("#465169"))
-			_box(model,Vector3(side*0.32,0.94,0),Vector3(0.15,0.52,0.17),_hero_color(i))
-		var nametag := Label3D.new()
-		nametag.text = HEROES[i]
-		nametag.position = Vector3(0,2.0,0)
-		nametag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		model.add_child(nametag)
 		hero_models.append(model)
 	# Mining district. Opening faces south; the tunnel can be explored on foot.
 	var m := Vector3(147,0,-147)
@@ -785,10 +775,12 @@ func _make_landmarks() -> void:
 	_box(self,m+Vector3(10,0.8,6),Vector3(3,1.6,2),Color("#8d5a41"),true)
 
 func _hero_color(i: int) -> Color:
-	return [Color("#277c82"),Color("#e4a344"),Color("#7964a9")][i]
+	return [Color("#ae5639"),Color("#e9e9df"),Color("#8bb8d6")][i]
 
 func _update_hero() -> void:
 	hero_sleeve.material_override = _material(_hero_color(hero))
+	for part in hero_hand_skin:
+		part.material_override = _material(_hero_skin(hero))
 	for i in range(hero_models.size()):
 		hero_models[i].visible = i != hero
 	if is_instance_valid(hero_button):
@@ -800,3 +792,172 @@ func _cycle_hero() -> void:
 	hero = (hero+1)%HEROES.size()
 	_update_hero()
 	_save_game()
+
+# Character meshes are built from original tapered and faceted geometry.
+# Design references: Miku Nakano, real-world Sunny (OMORI); Niko is original.
+func _hero_skin(i: int) -> Color:
+	return [Color("#cf9b75"),Color("#efd6bc"),Color("#f0cbb6")][i]
+
+func _hero_oval(parent: Node3D, at: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radial_segments = 12
+	mesh.rings = 7
+	var inst := MeshInstance3D.new()
+	inst.mesh = mesh
+	inst.material_override = _material(color)
+	parent.add_child(inst)
+	inst.position = at
+	inst.scale = size
+	return inst
+
+func _hero_limb(parent: Node3D, a: Vector3, b: Vector3, r0: float, r1: float, color: Color, sides: int = 9) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.height = a.distance_to(b)
+	mesh.bottom_radius = r0
+	mesh.top_radius = r1
+	mesh.radial_segments = sides
+	mesh.rings = 0
+	var inst := MeshInstance3D.new()
+	inst.mesh = mesh
+	inst.material_override = _material(color)
+	parent.add_child(inst)
+	inst.position = (a+b)*0.5
+	inst.basis = Basis(Quaternion(Vector3.UP,(b-a).normalized()))
+	return inst
+
+func _hero_wedge(parent: Node3D, points: PackedVector3Array, color: Color) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in [0,2,1,0,1,3,1,2,3,2,0,3]:
+		st.add_vertex(points[i])
+	st.generate_normals()
+	var inst := MeshInstance3D.new()
+	inst.mesh = st.commit()
+	inst.material_override = _material(color)
+	parent.add_child(inst)
+
+func _make_hero_model(i: int) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	var skin := _hero_skin(i)
+	var hair: Color = [Color("#584136"),Color("#17191e"),Color("#9a5c51")][i]
+	var dark := Color("#272a32")
+	var top := _hero_color(i)
+	var pants: Color = [Color("#455764"),Color("#c1aa82"),Color("#436954")][i]
+	var shoulder: float = [0.245,0.202,0.218][i]
+	var height: float = [1.84,1.72,1.78][i]
+	var body_top := 1.29
+	var waist := 0.83
+	var hip := 0.73
+	var leg_color := dark if i == 2 else pants
+	for side in [-1,1]:
+		var x := side*0.115
+		if i == 0:
+			_hero_limb(root,Vector3(x,0.17,0),Vector3(x,hip,0),0.086,0.112,pants)
+		elif i == 1:
+			_hero_limb(root,Vector3(x,0.16,0),Vector3(x,0.30,0),0.069,0.073,Color("#f0efea"))
+			_hero_limb(root,Vector3(x,0.30,0),Vector3(x,0.54,0),0.073,0.088,skin)
+			_hero_limb(root,Vector3(x,0.53,0),Vector3(x,hip,0),0.112,0.115,pants)
+		else:
+			_hero_limb(root,Vector3(x,0.17,0),Vector3(x,hip,0),0.072,0.094,leg_color)
+		_hero_oval(root,Vector3(x,0.095,0.065),Vector3(0.205,0.16,0.34),dark)
+		_hero_oval(root,Vector3(x,0.055,0.065),Vector3(0.208,0.07,0.34),Color("#b6b7b0") if i == 0 else dark)
+	if i == 2:
+		_hero_limb(root,Vector3(0,0.58,0),Vector3(0,0.87,0),0.265,0.18,pants,14)
+		for k in range(12):
+			var angle := k*TAU/12
+			var out := Vector3(sin(angle),0,cos(angle))
+			_hero_limb(root,out*0.251+Vector3(0,0.59,0),out*0.177+Vector3(0,0.85,0),0.014,0.010,Color("#345746"),5)
+	else:
+		_hero_oval(root,Vector3(0,0.81,0),Vector3(0.43,0.25,0.30),pants)
+	# Torso tapers toward waist, with shoulders, collar, and distinct outfits.
+	_hero_limb(root,Vector3(0,waist,0),Vector3(0,body_top-0.09,0),0.18,shoulder,Color("#252937") if i==1 else top,12)
+	_hero_oval(root,Vector3(0,body_top-0.06,0),Vector3(shoulder*2,0.20,0.31),Color("#252937") if i==1 else top)
+	_hero_limb(root,Vector3(0,1.25,0),Vector3(0,1.43,0),0.092,0.087,skin)
+	for side in [-1,1]:
+		var sx := side*shoulder
+		var elbow := Vector3(side*(shoulder+0.075),0.96,0.015)
+		var wrist := Vector3(side*(shoulder+0.09),0.72,0.08)
+		if i == 1:
+			_hero_limb(root,Vector3(sx,1.21,0),Vector3(side*(shoulder+0.055),1.08,0),0.086,0.070,top)
+			_hero_limb(root,Vector3(side*(shoulder+0.055),1.08,0),elbow,0.069,0.057,skin)
+			_hero_limb(root,elbow,wrist,0.057,0.044,skin)
+		else:
+			_hero_limb(root,Vector3(sx,1.21,0),elbow,0.095,0.074,top)
+			_hero_limb(root,elbow,wrist,0.074,0.055,top)
+		_hero_oval(root,wrist+Vector3(0,-0.055,0.012),Vector3(0.105,0.15,0.105),skin)
+	# Small lapels, front panel, seams and buttons.
+	if i == 0:
+		_box(root,Vector3(0,1.065,0.19),Vector3(0.105,0.36,0.025),Color("#d6c6a9"))
+		for side in [-1,1]:
+			_box(root,Vector3(side*0.12,0.99,0.163),Vector3(0.105,0.045,0.024),Color("#754333"))
+		_box(root,Vector3(0,0.86,0.16),Vector3(0.36,0.055,0.05),Color("#71453a"))
+	else:
+		for side in [-1,1]:
+			var collar := _box(root,Vector3(side*0.055,1.25,0.16),Vector3(0.10,0.13,0.025),Color("#f2f1e9"))
+			collar.rotation.z = side*0.48
+		if i == 2:
+			for k in range(4):
+				_hero_oval(root,Vector3(0,0.93+k*0.079,0.185),Vector3(0.031,0.031,0.022),Color("#5b7994"))
+	# Head: a modeled jaw, ears, cheeks, eyes, nose, eyebrows and mouth.
+	var y := 1.58
+	var head_w: float = [0.39,0.35,0.38][i]
+	_hero_oval(root,Vector3(0,y,0),Vector3(head_w,0.48,0.39),skin)
+	_hero_oval(root,Vector3(0,y-0.12,0.018),Vector3(head_w*0.87,0.25,0.34),skin)
+	for side in [-1,1]:
+		_hero_oval(root,Vector3(side*head_w*0.49,y-0.005,0),Vector3(0.080,0.13,0.085),skin)
+		var ex := side*0.074
+		if i != 2 or side == 1:
+			_hero_oval(root,Vector3(ex,y+0.015,0.179),Vector3(0.093,0.067,0.037),Color("#fff6e8") if i != 1 else Color("#ddd6ca"))
+			_hero_oval(root,Vector3(ex,y+0.016,0.195),Vector3(0.048,0.053,0.023),Color("#5b83b9") if i==2 else dark)
+			_hero_oval(root,Vector3(ex-0.008,y+0.030,0.206),Vector3(0.015,0.015,0.009),Color("#ffffff"))
+		var brow := _box(root,Vector3(ex,y+0.078,0.174),Vector3(0.085,0.018,0.021),hair)
+		brow.rotation.z = -side*0.10
+	_hero_oval(root,Vector3(0,y-0.051,0.185),Vector3(0.066,0.075,0.085),skin.darkened(0.07))
+	_hero_oval(root,Vector3(0,y-0.126,0.175),Vector3(0.092,0.019,0.022),Color("#825b51"))
+	# Hair shell, then tapered locks. Hair on Miku covers one eye.
+	_hero_oval(root,Vector3(0,y+0.13,-0.035),Vector3(head_w+0.045,0.30,0.42),hair)
+	if i == 0:
+		for k in range(5):
+			var xx := -0.14+k*0.067
+			var lock := _hero_oval(root,Vector3(xx,y+0.19+(k%2)*0.035,0.095),Vector3(0.12,0.17,0.22),hair)
+			lock.rotation.z = -0.30
+		# Niko's original rust work jacket, side-swept brown hair and freckles.
+		for side in [-1,1]:
+			for k in range(3):
+				_hero_oval(root,Vector3(side*(0.092+k*0.018),y-0.066-(k%2)*0.009,0.172),Vector3(0.013,0.013,0.013),Color("#a77a5b"))
+	elif i == 1:
+		for k in range(5):
+			var xx := -0.14+k*0.065
+			_hero_wedge(root,PackedVector3Array([Vector3(xx-0.045,y+0.20,0.14),Vector3(xx+0.055,y+0.19,0.16),Vector3(xx+0.018,y+0.012+(k%2)*0.036,0.205),Vector3(xx,y+0.11,0.09)]),hair)
+		for side in [-1,1]:
+			_hero_oval(root,Vector3(side*0.16,y+0.045,-0.04),Vector3(0.11,0.23,0.30),hair)
+	else:
+		_hero_oval(root,Vector3(0,y-0.10,-0.13),Vector3(0.42,0.64,0.23),hair)
+		for side in [-1,1]:
+			var lock := _hero_oval(root,Vector3(side*0.184,y-0.07,-0.015),Vector3(0.14,0.55,0.22),hair)
+			lock.rotation.z = side*0.10
+		var fringe := _hero_oval(root,Vector3(-0.082,y+0.06,0.177),Vector3(0.17,0.31,0.115),hair)
+		fringe.rotation.z = -0.45
+		_hero_oval(root,Vector3(0.087,y+0.16,0.14),Vector3(0.19,0.12,0.18),hair)
+		# Signature blue headphones rest around her neck.
+		var band := TorusMesh.new()
+		band.inner_radius = 0.105
+		band.outer_radius = 0.13
+		band.rings = 20
+		band.ring_segments = 8
+		var bm := MeshInstance3D.new()
+		bm.mesh = band
+		bm.material_override = _material(Color("#36547c"))
+		root.add_child(bm)
+		bm.position = Vector3(0,1.30,0.015)
+		for side in [-1,1]:
+			_hero_oval(root,Vector3(side*0.13,1.235,0.108),Vector3(0.105,0.145,0.12),Color("#346ab0"))
+			_hero_oval(root,Vector3(side*0.15,1.235,0.17),Vector3(0.062,0.095,0.025),Color("#85b6df"))
+	root.scale = Vector3.ONE*(height/1.82)
+	var tag := Label3D.new()
+	tag.text = HEROES[i]
+	tag.position = Vector3(0,2.0,0)
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	root.add_child(tag)
+	return root
