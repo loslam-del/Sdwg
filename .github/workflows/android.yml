@@ -1,7 +1,7 @@
-name: Android development build
+name: San Vero Android
 on:
   push:
-    branches: [sunny-borough]
+    branches: [san-vero]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,25 +11,39 @@ jobs:
     container: barichello/godot-ci:4.3
     steps:
       - uses: actions/checkout@v4
-      - name: Configure export templates
+      - name: Configure SDK and templates
+        shell: bash
         run: |
-          mkdir -p ~/.local/share/godot/export_templates
+          set -euxo pipefail
+          mkdir -p ~/.local/share/godot/export_templates ~/.config/godot ~/.android build
           if [ -d /root/.local/share/godot/export_templates/4.3.stable ] && [ "$HOME" != "/root" ]; then
             cp -r /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/
           fi
-          mkdir -p ~/.config/godot ~/.android build
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}}"
           JDK="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")}"
-          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          sdkmanager --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0"
+          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=San Vero Debug,O=Android,C=US"
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\n' "$SDK" "$JDK" "$HOME" > ~/.config/godot/editor_settings-4.3.tres
-      - name: Import and check project
+          test -f ~/.local/share/godot/export_templates/4.3.stable/android_debug.apk
+      - name: Validate source and scene
+        shell: bash
         run: |
-          godot --headless --editor --path . --import --quit
+          set -o pipefail
+          godot --headless --editor --path . --import --quit 2>&1 | tee /tmp/import.log
           godot --headless --path . --script res://game.gd --check-only
-      - name: Export debug APK
-        run: godot --headless --path . --export-debug Android build/sunny-borough.apk
+          godot --headless --path . --quit-after 3 2>&1 | tee /tmp/scene.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/import.log /tmp/scene.log
+      - name: Export unsigned APK and sign
+        shell: bash
+        run: |
+          set -euxo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}}"
+          godot --headless --path . --export-debug Android build/unsigned.apk
+          "$SDK/build-tools/34.0.0/zipalign" -f 4 build/unsigned.apk build/aligned.apk
+          "$SDK/build-tools/34.0.0/apksigner" sign --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out build/san-vero.apk build/aligned.apk
+          "$SDK/build-tools/34.0.0/apksigner" verify --verbose build/san-vero.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: sunny-borough-android
-          path: build/sunny-borough.apk
+          name: san-vero-android
+          path: build/san-vero.apk
           if-no-files-found: error

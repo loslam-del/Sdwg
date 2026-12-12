@@ -1,12 +1,13 @@
-# Sunny Borough
+# San Vero — 0.2 development
 
-Original native 3D sandbox for Android and desktop, inspired by the open-city genre. This is a work-in-progress, not a reconstruction of Dude Theft Wars. All meshes and UI are generated from original code. No third-party game assets are included.
+Оригинальная 3D-песочница для Android на Godot 4.3. Мультяшные модели создаются кодом; оригинальные ресурсы Dude Theft Wars не включены.
 
-## Run
-Open project.godot with Godot 4.3 or later and run the main scene. Desktop: WASD, mouse drag/right mouse to look, left click to fire, Space to jump, E to enter/exit cars, R to reload, Q to change weapon, Esc to pause. Mobile: left joystick, swipe right half to look, action buttons.
+## Сюжет
+Загадочно появившийся остров San Vero окружён Балтийским морем и соединён с Евразией. Шахтёрский город. С 1947 года шахтёры таинственно пропадают. С тех пор туда никто не ходит. Слухи утверждают, что нечто утаскивает людей, но истина неизвестна.
+Нико, Санни и Мику живут в полуразрушенном доме. Их характеры, причина исчезновений и дальнейший сюжет пока открыты.
 
-## Android
-Install matching Godot Android export templates, configure Android SDK and Java 17 in Editor Settings, and export the Android preset. Debug export can be installed on a device. No APK is included.
+## Игровой прототип
+64 квартала, море, мост, дом героев, доступный тоннель, пролог из пяти точек, смена героя, оружие, автомобили, NPC, полиция, сохранения. Смена героя меняет имя и цвет одежды, но пока не даёт уникальных способностей. Графика оригинальная low-poly; это не завершённая игра.
 
-## Status
-Source-only initial implementation. Not verified in the Godot editor or on Android. Original archive was a compiled Unity asset pack, not a source project.
+## Сборка
+Godot 4.3, Android export templates. GitHub Actions собирает и подписывает отладочный APK (артефакт san-vero-android). На устройстве пока не протестировано.

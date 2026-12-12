@@ -1,6 +1,17 @@
 extends Node3D
 # Original procedural city, first-person controller and mobile HUD.
 var rng := RandomNumberGenerator.new()
+const HOME := Vector3(21,0.3,22)
+const HEROES := ["Нико", "Санни", "Мику"]
+var hero := 0
+var hero_models: Array[Node3D] = []
+var hero_sleeve: MeshInstance3D
+var hero_button: Button
+var static_boxes: Dictionary = {}
+var story_notes := ["Выйди из дома и осмотри город", "Осмотри мост на материк", "Найди вход в старую шахту", "Осмотри заброшенный тоннель", "Вернись домой"]
+var story_complete := false
+var note_clock := 0.0
+var note_label: Label
 var player: CharacterBody3D
 var pivot: Node3D
 var camera: Camera3D
@@ -41,7 +52,7 @@ var time_of_day := 0.0
 var sun: DirectionalLight3D
 var mission_index := 0
 var target: Node3D
-var checkpoints := [Vector3(0,0,42), Vector3(84,0,0), Vector3(-84,0,-42), Vector3(0,0,-126)]
+var checkpoints := [Vector3(21,0.2,30), Vector3(0,0.2,168), Vector3(147,0.2,-134), Vector3(147,0.2,-151), HOME]
 var materials: Dictionary = {}
 const ROAD := 42.0
 const EDGE := 170.0
@@ -50,6 +61,8 @@ func _ready() -> void:
 	rng.seed = 7056
 	_make_environment()
 	_make_city()
+	_make_landmarks()
+	_flush_static_boxes()
 	_make_player()
 	for i in range(24):
 		_make_car(i)
@@ -61,6 +74,7 @@ func _ready() -> void:
 	_set_target()
 	_make_ui()
 	_load_game()
+	_update_hero()
 	_update_weapon()
 	_refresh_hud()
 
@@ -74,6 +88,11 @@ func _material(c: Color) -> StandardMaterial3D:
 	return m
 
 func _box(parent: Node3D, at: Vector3, size: Vector3, c: Color, solid := false) -> MeshInstance3D:
+	if parent == self and not solid:
+		if not static_boxes.has(c):
+			static_boxes[c] = []
+		static_boxes[c].append(Transform3D(Basis.from_scale(size),at))
+		return null
 	var mesh := MeshInstance3D.new()
 	var shape := BoxMesh.new()
 	shape.size = size
@@ -128,7 +147,7 @@ func _make_environment() -> void:
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 70.0
-	_box(self, Vector3(0,-0.5,0), Vector3(390,1,390), Color("#83ae65"), true)
+	_box(self, Vector3(0,-0.5,0), Vector3(358,1,358), Color("#83ae65"), true)
 
 func _make_city() -> void:
 	for i in range(-4,5):
@@ -144,6 +163,8 @@ func _make_city() -> void:
 		for z in range(-4,4):
 			var center := Vector3((x+0.5)*ROAD,0,(z+0.5)*ROAD)
 			_box(self, center+Vector3(0,0.11,0), Vector3(31,0.22,31), Color("#d1cfbc"))
+			if (x == 0 and z == 0) or (x == 3 and z == -4):
+				continue
 			if (x+z+16)%5 == 0:
 				_box(self, center+Vector3(0,0.24,0), Vector3(27,0.15,27), Color("#74a85d"))
 				for k in range(5):
@@ -182,7 +203,7 @@ func _building(p: Vector3, h: float, w: float, d: float) -> void:
 func _make_player() -> void:
 	player = CharacterBody3D.new()
 	add_child(player)
-	player.position = Vector3(0,0.3,8)
+	player.position = HOME
 	var col := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.height = 1.7
@@ -198,12 +219,12 @@ func _make_player() -> void:
 	camera.current = true
 	camera.fov = 78
 	camera.near = 0.04
-	camera.far = 260
+	camera.far = 420
 	hand = Node3D.new()
 	camera.add_child(hand)
 	hand.position = Vector3(0.36,-0.33,-0.63)
-	var sleeve := _box(hand,Vector3(0,-0.06,0.15),Vector3(0.18,0.19,0.42),Color("#2b8a80"))
-	sleeve.rotation_degrees.x = -20
+	hero_sleeve = _box(hand,Vector3(0,-0.06,0.15),Vector3(0.18,0.19,0.42),Color("#2b8a80"))
+	hero_sleeve.rotation_degrees.x = -20
 	_box(hand,Vector3(0,0.015,-0.05),Vector3(0.16,0.14,0.24),Color("#e3b18a"))
 	_box(hand,Vector3(-0.09,0.02,-0.07),Vector3(0.065,0.1,0.13),Color("#dca781"))
 	for k in range(4):
@@ -348,13 +369,16 @@ func _make_ui() -> void:
 	ks.set_corner_radius_all(33)
 	knob.add_theme_stylebox_override("panel",ks)
 	stick.add_child(knob)
-	var fire := _button(hud,"FIRE",Vector2(1115,470),Vector2(135,135),Callable())
+	note_label = _label(hud,"",Vector2(350,55),22)
+	note_label.modulate = Color("#ffe4a0")
+	hero_button = _button(hud,"Нико",Vector2(1030,20),Vector2(135,62),_cycle_hero)
+	var fire := _button(hud,"ОГОНЬ",Vector2(1115,470),Vector2(135,135),Callable())
 	fire.button_down.connect(func(): firing=true)
 	fire.button_up.connect(func(): firing=false)
-	_button(hud,"JUMP",Vector2(1010,600),Vector2(108,85),_jump)
-	_button(hud,"CAR",Vector2(1130,615),Vector2(120,72),_interact)
-	_button(hud,"SWAP",Vector2(1010,398),Vector2(100,65),_swap)
-	_button(hud,"RELOAD",Vector2(1010,475),Vector2(100,65),_reload)
+	_button(hud,"ПРЫЖОК",Vector2(1010,600),Vector2(108,85),_jump)
+	_button(hud,"АВТО",Vector2(1130,615),Vector2(120,72),_interact)
+	_button(hud,"ОРУЖИЕ",Vector2(1010,398),Vector2(100,65),_swap)
+	_button(hud,"ЗАРЯД",Vector2(1010,475),Vector2(100,65),_reload)
 	_button(hud,"II",Vector2(1180,20),Vector2(70,62),_pause_game)
 	menu = Control.new()
 	layer.add_child(menu)
@@ -363,12 +387,14 @@ func _make_ui() -> void:
 	shade.color = Color(0.03,0.10,0.14,0.81)
 	menu.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_label(menu,"SUNNY",Vector2(100,95),94)
-	_label(menu,"BOROUGH",Vector2(100,188),94)
-	_label(menu,"OPEN CITY  /  FREE ROAM",Vector2(108,307),27)
-	_button(menu,"PLAY / CONTINUE",Vector2(110,390),Vector2(400,85),_start_game)
-	_button(menu,"NEW GAME",Vector2(110,490),Vector2(400,75),_new_game)
-	_label(menu,"WASD / touch joystick • swipe to look",Vector2(110,610),22)
+	_label(menu,"SAN VERO",Vector2(100,70),100)
+	_label(menu,"Остров тайн",Vector2(108,190),44)
+	_label(menu,"Балтийское море • исчезновения с 1947 года",Vector2(108,258),24)
+	_label(menu,"Нико  /  Санни  /  Мику",Vector2(108,310),28)
+	_label(menu,"Старые шахты закрыты.\nГоворят, там пропадают люди.\nНо так ли это?",Vector2(655,200),28)
+	_button(menu,"ИГРАТЬ / ПРОДОЛЖИТЬ",Vector2(110,390),Vector2(400,85),_start_game)
+	_button(menu,"НОВАЯ ИГРА",Vector2(110,490),Vector2(400,75),_new_game)
+	_label(menu,"Джойстик • свайп для обзора • смена героя",Vector2(110,610),22)
 	hud.hide()
 
 func _start_game() -> void:
@@ -389,7 +415,7 @@ func _pause_game() -> void:
 
 func _new_game() -> void:
 	_exit_car()
-	player.position = Vector3(0,0.3,8)
+	player.position = HOME
 	player.velocity = Vector3.ZERO
 	player.rotation = Vector3.ZERO
 	pivot.rotation = Vector3.ZERO
@@ -397,6 +423,9 @@ func _new_game() -> void:
 	money = 250
 	wanted = 0
 	mission_index = 0
+	story_complete = false
+	hero = 0
+	_update_hero()
 	weapon = 0
 	ammo = capacity.duplicate()
 	_set_target()
@@ -435,6 +464,7 @@ func _input(event: InputEvent) -> void:
 			KEY_Q: _swap()
 			KEY_R: _reload()
 			KEY_E: _interact()
+			KEY_H: _cycle_hero()
 			KEY_ESCAPE: _pause_game()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -545,7 +575,12 @@ func _physics_process(dt: float) -> void:
 		player.position = b.position
 		player.rotation.y = b.rotation.y
 	player.position.x = clampf(player.position.x,-EDGE,EDGE)
-	player.position.z = clampf(player.position.z,-EDGE,EDGE)
+	var coast_limit := 260.0 if absf(player.position.x) < 4.2 else EDGE
+	player.position.z = clampf(player.position.z,-EDGE,coast_limit)
+	if note_clock > 0:
+		note_clock -= dt
+		if note_clock <= 0:
+			note_label.text = ""
 	cooldown = maxf(0,cooldown-dt)
 	if firing:
 		_fire()
@@ -565,9 +600,16 @@ func _physics_process(dt: float) -> void:
 			var offset := Vector3(rng.randf_range(-18,18),0,rng.randf_range(-18,18))
 			if offset.length() < 10: offset.z += 14
 			_make_person(true,player.position+offset)
-	if player.position.distance_to(target.position) < 3.0:
+	if not story_complete and player.position.distance_to(target.position) < 3.0:
 		money += 100
 		mission_index += 1
+		if mission_index >= checkpoints.size():
+			story_complete = true
+			note_label.text = "Пролог завершён. Тайна остаётся."
+		else:
+			var notes := ["", "Город связан с материком старым мостом.", "С 1947 года шахтёры исчезают.", "В тоннеле тихо. Что произошло здесь?", "Пора вернуться к остальным."]
+			note_label.text = notes[mission_index]
+		note_clock = 6.0
 		_set_target()
 		_save_game()
 	if health <= 0:
@@ -575,10 +617,10 @@ func _physics_process(dt: float) -> void:
 		health = 100
 		money = maxi(0,money-100)
 		wanted = 0
-		player.position = Vector3(0,0.3,8)
+		player.position = HOME
 		_save_game()
 	if player.position.y < -10:
-		player.position = Vector3(0,0.5,8)
+		player.position = HOME
 	_refresh_hud()
 
 func _update_people(dt: float) -> void:
@@ -609,19 +651,21 @@ func _update_people(dt: float) -> void:
 			b.position = _street_position()
 
 func _set_target() -> void:
-	target.position = checkpoints[mission_index%checkpoints.size()]
+	target.visible = not story_complete
+	target.position = checkpoints[mini(mission_index,checkpoints.size()-1)]
 
 func _refresh_hud() -> void:
 	var rounds := "—" if weapon == 0 else str(ammo[weapon])+"/"+str(capacity[weapon])
 	stats.text = "HP %d   $%d   %s\n%s  %s" % [int(health),money,"★".repeat(wanted)+"☆".repeat(5-wanted),weapon_names[weapon],rounds]
-	mission_label.text = "Checkpoint %d • reward $100" % (mission_index+1)
+	mission_label.text = "Свободная игра • пролог завершён" if story_complete else story_notes[mini(mission_index,story_notes.size()-1)]
+	stats.text = HEROES[hero] + "  |  " + stats.text
 	var delta := target.position-player.position
-	map_label.text = "Target: %.0f m  •  X %.0f / Z %.0f" % [delta.length(),target.position.x,target.position.z]
+	map_label.text = "" if story_complete else "Цель: %.0f м  •  X %.0f / Z %.0f" % [delta.length(),target.position.x,target.position.z]
 
 func _save_game() -> void:
 	var f := FileAccess.open("user://save.json",FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"money":money,"mission":mission_index,"weapon":weapon,"ammo":ammo}))
+		f.store_string(JSON.stringify({"money":money,"mission":mission_index,"weapon":weapon,"ammo":ammo,"hero":hero,"story_complete":story_complete}))
 
 func _load_game() -> void:
 	if not FileAccess.file_exists("user://save.json"):
@@ -629,10 +673,130 @@ func _load_game() -> void:
 	var data = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
 	if data is Dictionary:
 		money = maxi(0,int(data.get("money",250)))
-		mission_index = maxi(0,int(data.get("mission",0)))
+		mission_index = clampi(int(data.get("mission",0)),0,checkpoints.size())
+		hero = clampi(int(data.get("hero",0)),0,2)
+		story_complete = bool(data.get("story_complete",false)) or mission_index >= checkpoints.size()
 		weapon = clampi(int(data.get("weapon",0)),0,3)
 		var saved = data.get("ammo",[])
 		if saved is Array and saved.size()==4:
 			for i in range(4):
 				ammo[i] = clampi(int(saved[i]),0,capacity[i])
 		_set_target()
+
+func _flush_static_boxes() -> void:
+	for color in static_boxes:
+		var instances: Array = static_boxes[color]
+		var mesh := BoxMesh.new()
+		mesh.material = _material(color)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = instances.size()
+		for i in range(instances.size()):
+			mm.set_instance_transform(i,instances[i])
+		var group := MultiMeshInstance3D.new()
+		group.multimesh = mm
+		add_child(group)
+	static_boxes.clear()
+
+func _sign(at: Vector3, words: String, angle: float = 0.0) -> void:
+	var l := Label3D.new()
+	l.text = words
+	l.font_size = 70
+	l.pixel_size = 0.009
+	l.outline_size = 8
+	l.modulate = Color("#fff2cf")
+	add_child(l)
+	l.position = at
+	l.rotation.y = angle
+
+func _make_landmarks() -> void:
+	# Baltic Sea surrounds the island; mainland is visible across the bridge.
+	_box(self,Vector3(0,-0.65,0),Vector3(1700,0.12,1700),Color("#397d9c"))
+	_box(self,Vector3(0,-0.2,280),Vector3(300,0.8,100),Color("#87a36d"),true)
+	_box(self,Vector3(0,0.12,207),Vector3(10,0.25,60),Color("#777d81"),true)
+	for side in [-1,1]:
+		_box(self,Vector3(side*4.8,0.9,207),Vector3(0.18,0.22,60),Color("#c6d0cc"))
+		for i in range(10):
+			_box(self,Vector3(side*4.8,0.55,180+i*6),Vector3(0.16,1.1,0.16),Color("#697c80"),true)
+	_sign(Vector3(0,3.8,173),"SAN VERO",PI)
+	# Dilapidated home, with walkable doorway and visible furniture.
+	var h := Vector3(21,0,21)
+	var wall := Color("#9e907e")
+	_box(self,h+Vector3(0,0.26,0),Vector3(12,0.16,10),Color("#897a61"),true)
+	_box(self,h+Vector3(0,1.65,-4.9),Vector3(12,3,0.28),wall,true)
+	for side in [-1,1]:
+		_box(self,h+Vector3(side*5.9,1.65,0),Vector3(0.28,3,10),wall,true)
+		_box(self,h+Vector3(side*3.65,1.65,4.9),Vector3(4.5,3,0.28),wall,true)
+	_box(self,h+Vector3(0,2.85,4.9),Vector3(3.0,0.55,0.28),wall,true)
+	_box(self,h+Vector3(-2.2,3.2,0),Vector3(7.5,0.2,10.6),Color("#67574c"),true)
+	_box(self,h+Vector3(4.7,3.1,-1.0),Vector3(2.4,0.2,8.0),Color("#67574c"),true)
+	for i in range(3):
+		_box(self,h+Vector3(-3.9+i*3.4,0.55,-3.3),Vector3(2.2,0.4,1.1),Color("#6f5444"),true)
+		_box(self,h+Vector3(-3.9+i*3.4,0.8,-3.3),Vector3(2.05,0.18,1.0),Color("#a3a99b"))
+	for i in range(14):
+		var x := rng.randf_range(-5,5)
+		var z := rng.randf_range(6,10)
+		_box(self,h+Vector3(x,0.32,z),Vector3(0.3,0.2,0.5),Color("#847665"))
+	_sign(h+Vector3(0,3.45,5.1),"ДОМ")
+	for i in range(3):
+		var model := Node3D.new()
+		add_child(model)
+		model.position = h+Vector3(-3.7+i*3.7,0.35,-1.2)
+		_box(model,Vector3(0,0.94,0),Vector3(0.48,0.6,0.3),_hero_color(i))
+		_sphere(model,Vector3(0,1.48,0),Vector3(0.38,0.44,0.38),Color("#e2b38b"))
+		for side in [-1,1]:
+			_box(model,Vector3(side*0.13,0.37,0),Vector3(0.19,0.7,0.22),Color("#465169"))
+			_box(model,Vector3(side*0.32,0.94,0),Vector3(0.15,0.52,0.17),_hero_color(i))
+		var nametag := Label3D.new()
+		nametag.text = HEROES[i]
+		nametag.position = Vector3(0,2.0,0)
+		nametag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		model.add_child(nametag)
+		hero_models.append(model)
+	# Mining district. Opening faces south; the tunnel can be explored on foot.
+	var m := Vector3(147,0,-147)
+	var rock := Color("#666564")
+	var timber := Color("#56483d")
+	_box(self,m+Vector3(0,0.2,0),Vector3(12,0.25,24),Color("#504942"),true)
+	for side in [-1,1]:
+		_box(self,m+Vector3(side*4.7,2.1,0),Vector3(4.5,4,22),rock,true)
+		_box(self,m+Vector3(side*2.35,1.9,11.1),Vector3(0.42,3.8,0.5),timber,true)
+		_box(self,m+Vector3(side*0.65,0.4,0),Vector3(0.12,0.08,23),Color("#81756a"))
+	_box(self,m+Vector3(0,4.3,0),Vector3(14,1,23),rock,true)
+	_box(self,m+Vector3(0,2.1,-11),Vector3(6,4.0,0.4),rock,true)
+	_box(self,m+Vector3(0,3.75,11.1),Vector3(5.2,0.48,0.65),timber,true)
+	for i in range(7):
+		_box(self,m+Vector3(0,0.36,-9+i*3),Vector3(2,0.10,0.32),timber)
+	for i in range(5):
+		_sphere(self,m+Vector3(-6.5+i*3.2,4.1,-2+i%2*4),Vector3(4.0,4.4,5.0),rock)
+	_sign(m+Vector3(0,4.2,11.5),"ШАХТА • 1947")
+	_sign(m+Vector3(0,1.7,-10.65),"ЗАКРЫТО")
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("#f3c58b")
+	lamp.light_energy = 0.7
+	lamp.omni_range = 9.0
+	add_child(lamp)
+	lamp.position = m+Vector3(0,2.8,7)
+	# Mine hoist and coastal industrial relics.
+	for side in [-1,1]:
+		_box(self,m+Vector3(side*10,4.5,0),Vector3(0.5,9,0.5),timber,true)
+	_box(self,m+Vector3(0,9,0),Vector3(20.5,0.6,0.6),timber,true)
+	_box(self,m+Vector3(10,0.8,6),Vector3(3,1.6,2),Color("#8d5a41"),true)
+
+func _hero_color(i: int) -> Color:
+	return [Color("#277c82"),Color("#e4a344"),Color("#7964a9")][i]
+
+func _update_hero() -> void:
+	hero_sleeve.material_override = _material(_hero_color(hero))
+	for i in range(hero_models.size()):
+		hero_models[i].visible = i != hero
+	if is_instance_valid(hero_button):
+		hero_button.text = HEROES[hero]
+
+func _cycle_hero() -> void:
+	if active_car >= 0:
+		return
+	hero = (hero+1)%HEROES.size()
+	_update_hero()
+	_save_game()
