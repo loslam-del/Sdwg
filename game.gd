@@ -922,10 +922,7 @@ func _make_hero_model(i: int) -> Node3D:
 			var xx := -0.14+k*0.067
 			var lock := _hero_oval(root,Vector3(xx,y+0.19+(k%2)*0.035,0.095),Vector3(0.12,0.17,0.22),hair)
 			lock.rotation.z = -0.30
-		# Niko's original rust work jacket, side-swept brown hair and freckles.
-		for side in [-1,1]:
-			for k in range(3):
-				_hero_oval(root,Vector3(side*(0.092+k*0.018),y-0.066-(k%2)*0.009,0.172),Vector3(0.013,0.013,0.013),Color("#a77a5b"))
+		# Niko's original rust work jacket and side-swept brown hair.
 	elif i == 1:
 		for k in range(5):
 			var xx := -0.14+k*0.065
