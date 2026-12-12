@@ -1,18 +1,12 @@
-# Round Rivals — Android
+# Sunny Borough
 
-Самостоятельная мобильная арена-дуэль, вдохновлённая ROUNDS. Не официальный порт.
+Original native 3D sandbox for Android and desktop, inspired by the open-city genre. This is a work-in-progress, not a reconstruction of Dude Theft Wars. All meshes and UI are generated from original code. No third-party game assets are included.
 
-## Скачать APK
-Откройте [Releases](https://github.com/loslam-del/Sdwg/releases/latest), скачайте RoundRivals.apk и установите. Для установки может потребоваться разрешение на установку приложений из браузера. Android 6.0+ с актуальным Android System WebView.
+## Run
+Open project.godot with Godot 4.3 or later and run the main scene. Desktop: WASD, mouse drag/right mouse to look, left click to fire, Space to jump, E to enter/exit cars, R to reload, Q to change weapon, Esc to pause. Mobile: left joystick, swipe right half to look, action buttons.
 
-Если релиз ещё не опубликован, проверьте [Actions](https://github.com/loslam-del/Sdwg/actions). APK собирается автоматически при push в main, доступен также как артефакт Android APK. Сборка использует временную отладочную подпись; при смене подписи старую версию необходимо удалить перед установкой новой.
+## Android
+Install matching Godot Android export templates, configure Android SDK and Java 17 in Editor Settings, and export the Android preset. Debug export can be installed on a device. No APK is included.
 
-## Управление
-- Левый стик — движение.
-- Правый стик — прицеливание и автоматический огонь.
-- Прыжок и блок — отдельные кнопки.
-- Первый до пяти раундов; карты накапливаются.
-- Офлайн против бота. Онлайн-режим не реализован.
-
-## Сборка
-Нужны JDK 17+, Android SDK platform 35 и build-tools 35.0.0. Запустите `bash android/build.sh`. Результат: `build/RoundRivals.apk`. Интернет игре не требуется. Графика и код собственные.
+## Status
+Source-only initial implementation. Not verified in the Godot editor or on Android. Original archive was a compiled Unity asset pack, not a source project.
