@@ -15,6 +15,7 @@ var sound_enabled := true
 var camera_sensitivity := 1.0
 var phone_visible := false
 var settings_visible := false
+var app_pages: Array[Control] = []
 var phone: Control
 var settings: Control
 var phone_button: Button
@@ -112,23 +113,33 @@ func _build_ui() -> void:
     phone.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var shade := ColorRect.new()
     phone.add_child(shade)
-    shade.color = Color(0.005, 0.015, 0.015, 0.82)
+    shade.color = Color(0.005, 0.015, 0.015, 0.25)
     shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    _panel(phone, Vector2(248, 32), Vector2(783, 650), Color("#101b1a"))
-    _label(phone, "S A N  V E R O    /    MOBILE OS", Vector2(284, 59), 30, Color("#b0edc0"))
-    _label(phone, "SV / 01     ГОРОДСКАЯ СЕТЬ", Vector2(287, 107), 18, Color("#719f8f"))
-    _button(phone, "ЗАКРЫТЬ  X", Vector2(833, 64), Vector2(166, 51), Callable(self, "close_phone"))
-    _panel(phone, Vector2(284, 152), Vector2(711, 156), Color("#182b28"))
-    _label(phone, "СЧЁТ ЗА ЖИЛЬЁ", Vector2(304, 171), 25)
-    rent_status = _label(phone, "", Vector2(304, 213), 21, Color("#f3d9a8"))
-    _button(phone, "ОПЛАТИТЬ $1000", Vector2(734, 231), Vector2(235, 57), Callable(self, "pay_rent"))
-    _panel(phone, Vector2(284, 325), Vector2(711, 224), Color("#152522"))
-    _label(phone, "ЗАДАНИЯ  /  РАЙОН 01", Vector2(305, 344), 24)
-    mission_status = _label(phone, "", Vector2(305, 392), 20)
-    map_status = _label(phone, "", Vector2(305, 471), 18, Color("#91c3ac"))
-    wallet_status = _label(phone, "", Vector2(303, 567), 24, Color("#f2da9a"))
-    _button(phone, "СОХРАНИТЬ", Vector2(779, 566), Vector2(210, 57), Callable(self, "save_now"))
-    _label(phone, "Оффлайн • звонки и внешние сайты недоступны", Vector2(302, 636), 16, Color("#6a9084"))
+    _panel(phone, Vector2(835, 24), Vector2(410, 672), Color("#101519"))
+    _panel(phone, Vector2(850, 43), Vector2(380, 634), Color("#20333c"))
+    _label(phone, "SV MOBILE     •     LTE", Vector2(873, 57), 17)
+    _button(phone, "×", Vector2(1170, 51), Vector2(44, 44), Callable(self, "close_phone"))
+    _label(phone, "San Vero", Vector2(873, 105), 34)
+    wallet_status = _label(phone, "", Vector2(873, 158), 22, Color("#f2da9a"))
+    _button(phone, "БАНК", Vector2(870, 211), Vector2(168, 70), func(): _show_app(0))
+    _button(phone, "ЗАДАНИЯ", Vector2(1045, 211), Vector2(168, 70), func(): _show_app(1))
+    _button(phone, "КАРТА", Vector2(870, 290), Vector2(168, 70), func(): _show_app(2))
+    _button(phone, "СОХРАНИТЬ", Vector2(1045, 290), Vector2(168, 70), Callable(self, "save_now"))
+    for i in range(3):
+        var page := Control.new()
+        phone.add_child(page)
+        app_pages.append(page)
+        _panel(page, Vector2(870, 380), Vector2(343, 237), Color("#15252c"))
+    rent_status = _label(app_pages[0], "", Vector2(884, 402), 18, Color("#f3d9a8"))
+    _button(app_pages[0], "ОПЛАТИТЬ $1000", Vector2(885, 490), Vector2(310, 65), Callable(self, "pay_rent"))
+    mission_status = _label(app_pages[1], "", Vector2(884, 402), 19)
+    mission_status.custom_minimum_size = Vector2(310, 170)
+    mission_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    map_status = _label(app_pages[2], "", Vector2(884, 402), 18)
+    map_status.custom_minimum_size = Vector2(310, 170)
+    map_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    _button(phone, "ДОМОЙ", Vector2(956, 628), Vector2(168, 38), func(): _show_app(-1))
+    _show_app(-1)
     phone.hide()
 
     settings = Control.new()
@@ -161,6 +172,10 @@ func _build_ui() -> void:
     mute.toggled.connect(_toggle_sound)
     _label(settings, "Управление: WASD / мышь или сенсорный экран", Vector2(343, 495), 18)
     settings.hide()
+
+func _show_app(index: int) -> void:
+    for i in range(app_pages.size()):
+        app_pages[i].visible = i == index
 
 func _change_sensitivity(value: float) -> void:
     camera_sensitivity = value
@@ -201,6 +216,8 @@ func close_settings() -> void:
 
 func _announce(message: String) -> void:
     toast.text = message
+    if phone_visible:
+        toast.z_index = 10
     toast_timer = 5.0
 
 func pay_rent() -> void:
@@ -239,7 +256,8 @@ func _remaining_text() -> String:
 func _update_display() -> void:
     if game == null or rent_status == null:
         return
-    rent_status.text = "$1000  •  " + _remaining_text()
+    rent_status.text = "Счёт за жильё: $1000\n" + _remaining_text()
+    clock_status.visible = game.playing
     clock_status.text = "ЖИЛЬЁ / " + _remaining_text()
     wallet_status.text = "БАЛАНС: $%d" % game.money
     if game.story_complete:
