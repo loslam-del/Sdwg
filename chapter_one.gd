@@ -2,7 +2,7 @@ extends Node
 ## San Vero Chapter One: a self-contained phone, rent contract and settings UI.
 ## Runs inside the existing Godot 4.3 scene. The original game's assets are untouched.
 
-const SAVE_PATH := "user://chapter_one.json"
+const SAVE_PATH := "user://sv_settings.json"
 const RENT_PRICE := 1000
 const DAY_LENGTH := 360.0
 const TOTAL_DAYS := 3
@@ -18,6 +18,7 @@ var settings_visible := false
 var app_pages: Array[Control] = []
 var phone: Control
 var settings: Control
+var pay_button: Button
 var phone_button: Button
 var rent_status: Label
 var clock_status: Label
@@ -43,16 +44,16 @@ func _process(delta: float) -> void:
             toast.text = ""
     if not game.playing or phone_visible or settings_visible:
         return
-    if not rent_paid and time_left > 0.0:
+    if game.mission_index >= 12 and not rent_paid and time_left > 0.0:
         time_left = maxf(0.0, time_left - delta)
         if time_left <= 0.0:
             overdue = true
             _announce("Срок оплаты истёк! Открой телефон и погаси долг.")
-            _write_save()
+            game._save_game()
     save_timer += delta
     if save_timer >= 20.0:
         save_timer = 0.0
-        _write_save()
+        game._save_game()
     _update_display()
 
 func _style(bg: Color, outline: Color, radius: int = 12) -> StyleBoxFlat:
@@ -131,7 +132,7 @@ func _build_ui() -> void:
         app_pages.append(page)
         _panel(page, Vector2(870, 380), Vector2(343, 237), Color("#15252c"))
     rent_status = _label(app_pages[0], "", Vector2(884, 402), 18, Color("#f3d9a8"))
-    _button(app_pages[0], "ОПЛАТИТЬ $1000", Vector2(885, 490), Vector2(310, 65), Callable(self, "pay_rent"))
+    pay_button = _button(app_pages[0], "ОПЛАТИТЬ $1000", Vector2(885, 490), Vector2(310, 65), Callable(self, "pay_rent"))
     mission_status = _label(app_pages[1], "", Vector2(884, 402), 19)
     mission_status.custom_minimum_size = Vector2(310, 170)
     mission_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -189,6 +190,7 @@ func _toggle_sound(value: bool) -> void:
 func open_phone() -> void:
     if not game.playing:
         return
+    game.story.release_input()
     phone_visible = true
     game.playing = false
     game.firing = false
@@ -221,6 +223,9 @@ func _announce(message: String) -> void:
     toast_timer = 5.0
 
 func pay_rent() -> void:
+    if game.mission_index < 12:
+        _announce("Нет счетов к оплате.")
+        return
     if rent_paid:
         _announce("Квитанция уже оплачена.")
         return
@@ -230,7 +235,7 @@ func pay_rent() -> void:
     game.money -= RENT_PRICE
     rent_paid = true
     overdue = false
-    if game.mission_index >= 6:
+    if game.mission_index >= 12:
         game.story_complete = true
     game._set_target()
     game._save_game()
@@ -250,24 +255,20 @@ func _remaining_text() -> String:
         return "ПРОСРОЧЕНО"
     var d := int(ceil(time_left / DAY_LENGTH))
     var seconds := int(ceil(time_left))
-    var minutes := (seconds % int(DAY_LENGTH)) / 60
+    var minutes := ((seconds - 1) % int(DAY_LENGTH)) / 60 + 1
     return "ОСТАЛОСЬ %d ДН. / %02d МИН." % [d, int(minutes)]
 
 func _update_display() -> void:
     if game == null or rent_status == null:
         return
-    rent_status.text = "Счёт за жильё: $1000\n" + _remaining_text()
-    clock_status.visible = game.playing
+    var billed: bool = game.mission_index >= 12
+    pay_button.visible = billed and not rent_paid
+    rent_status.text = "Счёт за жильё: $1000\n" + _remaining_text() if billed else "Нет выставленных счетов"
+    clock_status.visible = billed and game.playing
     clock_status.text = "ЖИЛЬЁ / " + _remaining_text()
-    wallet_status.text = "БАЛАНС: $%d" % game.money
-    if game.story_complete:
-        mission_status.text = "Пролог завершён. Свободная прогулка."
-    elif game.mission_index >= 6:
-        mission_status.text = "7 / 7  •  Оплати счёт за дом через телефон."
-    else:
-        mission_status.text = "%d / 7  •  %s" % [game.mission_index + 1, game.story_notes[game.mission_index]]
-    var here: Vector3 = game.player.position
-    map_status.text = "КАРТА: РАЙОН 01 / X %.0f   Z %.0f\nДОМ: X 21  Z 22  •  Цель отмечена в HUD" % [here.x, here.z]
+    wallet_status.text = "ОБЩИЙ БАЛАНС: $%d" % game.money
+    mission_status.text = game.story.objective()
+    map_status.text = "ДОМ   X 21  Z 28\n" + game.story.direction()
 
 func reset() -> void:
     time_left = DAY_LENGTH * TOTAL_DAYS
@@ -281,9 +282,6 @@ func _write_save() -> void:
     var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
     if f:
         f.store_string(JSON.stringify({
-            "seconds_left": time_left,
-            "rent_paid": rent_paid,
-            "overdue": overdue,
             "sound": sound_enabled,
             "sensitivity": camera_sensitivity
         }))
@@ -294,9 +292,6 @@ func _read_save() -> void:
     var data = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
     if not (data is Dictionary):
         return
-    time_left = clampf(float(data.get("seconds_left", DAY_LENGTH * TOTAL_DAYS)), 0.0, DAY_LENGTH * TOTAL_DAYS)
-    rent_paid = bool(data.get("rent_paid", false))
-    overdue = bool(data.get("overdue", false))
     sound_enabled = bool(data.get("sound", true))
     camera_sensitivity = clampf(float(data.get("sensitivity", 1.0)), 0.4, 2.0)
     AudioServer.set_bus_mute(0, not sound_enabled)

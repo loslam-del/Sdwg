@@ -3,14 +3,15 @@ extends Node3D
 var rng := RandomNumberGenerator.new()
 const HOME := Vector3(25,0.36,23)
 const HEROES := ["Нико", "Санни", "Мику"]
-var hero := 0
+var hero := 1
 var chapter
+var story
+var checkpoint_data := {}
 var hero_models: Array[Node3D] = []
 var hero_sleeve: MeshInstance3D
 var hero_hand_skin: Array[MeshInstance3D] = []
 var hero_button: Button
 var static_boxes: Dictionary = {}
-var story_notes := ["Выйди из дома и осмотри город", "Осмотри мост на материк", "Найди вход в старую шахту", "Осмотри заброшенный тоннель", "Вернись домой", "Подработай: вернись к дому", "Оплати $1000 за жильё через телефон"]
 var story_complete := false
 var note_clock := 0.0
 var note_label: Label
@@ -58,7 +59,6 @@ var scene_time := 0.0
 var switch_overlay: ColorRect
 var mission_index := 0
 var target: Node3D
-var checkpoints := [Vector3(21,0.2,30), Vector3(0,0.2,168), Vector3(147,0.2,-134), Vector3(147,0.2,-151), HOME, Vector3(21,0.2,30), HOME]
 var materials: Dictionary = {}
 const ROAD := 42.0
 const EDGE := 170.0
@@ -83,7 +83,11 @@ func _ready() -> void:
 	_update_weapon()
 	chapter = load("res://chapter_one.gd").new()
 	add_child(chapter)
+	story = preload("res://story.gd").new()
+	add_child(story)
+	story.g = self
 	chapter.setup(self)
+	story.setup(self)
 	_refresh_hud()
 
 func _material(c: Color) -> StandardMaterial3D:
@@ -265,7 +269,7 @@ func _street_position() -> Vector3:
 		return Vector3(road+3.1,0.2,along)
 	return Vector3(along,0.2,road+3.1)
 
-func _make_car(i: int) -> void:
+func _make_car(i: int) -> CharacterBody3D:
 	var b := CharacterBody3D.new()
 	add_child(b)
 	b.position = _street_position()
@@ -287,7 +291,7 @@ func _make_car(i: int) -> void:
 	col.shape = shape
 	col.position.y = 0.7
 	b.add_child(col)
-	cars.append({"body":b})
+	return b
 
 func _make_person(police: bool, pos: Vector3) -> void:
 	var b := CharacterBody3D.new()
@@ -405,6 +409,7 @@ func _make_ui() -> void:
 	note_label.modulate = Color("#ffe4a0")
 	hero_button = _button(hud,"Нико",Vector2(1030,20),Vector2(135,62),_cycle_hero)
 	var fire := _button(hud,"ШЛЕПОК",Vector2(1130,490),Vector2(120,100),Callable())
+	fire.name = "Slap"
 	fire.button_down.connect(func(): firing=true)
 	fire.button_up.connect(func(): firing=false)
 	_button(hud,"ПРЫЖОК",Vector2(1120,610),Vector2(130,65),_jump)
@@ -438,6 +443,7 @@ func _start_game() -> void:
 	_update_hero()
 	menu.hide()
 	hud.show()
+	story.resume()
 
 func _pause_game() -> void:
 	playing = false
@@ -464,7 +470,8 @@ func _new_game() -> void:
 	wanted = 0
 	mission_index = 0
 	story_complete = false
-	hero = 0
+	hero = 1
+	story.reset_world()
 	_update_hero()
 	weapon = 0
 	ammo = capacity.duplicate()
@@ -511,7 +518,7 @@ func _input(event: InputEvent) -> void:
 			KEY_P: chapter.open_phone()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if playing and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+	if playing and mission_index>=12 and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		firing = event.pressed
 
 func _look(delta: Vector2) -> void:
@@ -603,8 +610,8 @@ func _physics_process(dt: float) -> void:
 	axis = axis.limit_length()
 	if active_car < 0:
 		var wish := player.global_basis*Vector3(axis.x,0,axis.y)
-		player.velocity.x = wish.x*5.7
-		player.velocity.z = wish.z*5.7
+		player.velocity.x = wish.x*story.speed()
+		player.velocity.z = wish.z*story.speed()
 		if not player.is_on_floor():
 			player.velocity.y -= 15*dt
 		player.move_and_slide()
@@ -646,17 +653,7 @@ func _physics_process(dt: float) -> void:
 			var offset := Vector3(rng.randf_range(-18,18),0,rng.randf_range(-18,18))
 			if offset.length() < 10: offset.z += 14
 			_make_person(true,player.position+offset)
-	if not story_complete and mission_index < 6 and player.position.distance_to(target.position) < 3.0:
-		money += 150
-		mission_index += 1
-		if mission_index == 6:
-			note_label.text = "Проверь телефон: счёт за жильё $1000."
-		else:
-			var notes := ["", "Город связан с материком старым мостом.", "С 1947 года шахтёры исчезают.", "В тоннеле тихо. Что произошло здесь?", "Пора вернуться к остальным.", "Проверь телефон: счёт за жильё $1000."]
-			note_label.text = notes[mission_index]
-		note_clock = 6.0
-		_set_target()
-		_save_game()
+	story.check_arrival()
 	if health <= 0:
 		_exit_car()
 		health = 100
@@ -699,28 +696,29 @@ func _update_people(dt: float) -> void:
 			b.position = _street_position()
 
 func _set_target() -> void:
-	target.visible = not story_complete and mission_index < 6
-	target.position = checkpoints[mini(mission_index,checkpoints.size()-1)]
+	if story != null:
+		story.mark_target()
 
 func _refresh_hud() -> void:
-	stats.text = "HP %d   $%d" % [int(health),money]
-	mission_label.text = "Свободная игра • пролог завершён" if story_complete else story_notes[mini(mission_index,story_notes.size()-1)]
-	stats.text = HEROES[hero] + "  |  " + stats.text
-	var delta := target.position-player.position
-	map_label.text = "" if story_complete else "Цель: %.0f м  •  X %.0f / Z %.0f" % [delta.length(),target.position.x,target.position.z]
+	if story == null:
+		return
+	stats.text = HEROES[hero] + "    |    $%d" % money
+	mission_label.text = story.objective()
+	map_label.text = story.direction()
 
 func _save_game() -> void:
-	var f := FileAccess.open("user://save.json",FileAccess.WRITE)
+	var f := FileAccess.open("user://six_missions.json",FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"money":money,"mission":mission_index,"weapon":weapon,"ammo":ammo,"hero":hero,"story_complete":story_complete}))
+		f.store_string(JSON.stringify({"money":money,"mission":mission_index,"weapon":weapon,"ammo":ammo,"hero":hero,"story_complete":story_complete,"location":[player.position.x,player.position.y,player.position.z],"yaw":player.rotation.y,"time_left":chapter.time_left,"paid":chapter.rent_paid}))
 
 func _load_game() -> void:
-	if not FileAccess.file_exists("user://save.json"):
+	if not FileAccess.file_exists("user://six_missions.json"):
 		return
-	var data = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
+	var data = JSON.parse_string(FileAccess.get_file_as_string("user://six_missions.json"))
 	if data is Dictionary:
+		checkpoint_data = data
 		money = maxi(0,int(data.get("money",250)))
-		mission_index = clampi(int(data.get("mission",0)),0,checkpoints.size())
+		mission_index = clampi(int(data.get("mission",0)),0,12)
 		hero = clampi(int(data.get("hero",0)),0,2)
 		story_complete = bool(data.get("story_complete",false))
 		weapon = 0
@@ -785,9 +783,9 @@ func _make_landmarks() -> void:
 	_box(self,h+Vector3(0,0.43,2.4),Vector3(3.2,0.12,2.2),Color("#68534a"))
 	_box(self,h+Vector3(0,0.65,1.2),Vector3(3.0,0.6,0.9),Color("#53685e"),true)
 	_box(self,h+Vector3(0,1.1,0.8),Vector3(3.0,0.7,0.25),Color("#53685e"))
-	_box(self,h+Vector3(0,0.65,4.0),Vector3(2.0,0.65,0.55),Color("#564638"),true)
-	_box(self,h+Vector3(0,1.4,4.0),Vector3(1.7,0.95,0.18),Color("#202b30"))
-	tv_screen = _box(self,h+Vector3(0,1.4,3.89),Vector3(1.52,0.78,0.03),Color("#607e86"),true)
+	_box(self,h+Vector3(-3.65,0.65,4.0),Vector3(2.0,0.65,0.55),Color("#564638"),true)
+	_box(self,h+Vector3(-3.65,1.4,4.0),Vector3(1.7,0.95,0.18),Color("#202b30"))
+	tv_screen = _box(self,h+Vector3(-3.65,1.4,3.89),Vector3(1.52,0.78,0.03),Color("#607e86"),true)
 	var screen_mat := StandardMaterial3D.new()
 	screen_mat.albedo_color = Color("#405e72")
 	screen_mat.emission_enabled = true
@@ -852,6 +850,8 @@ func _update_hero() -> void:
 		hero_button.text = HEROES[hero]
 
 func _cycle_hero() -> void:
+	if mission_index < 12 or not playing:
+		return
 	if active_car >= 0:
 		return
 	var old_hero := hero
@@ -955,3 +955,9 @@ func _process(dt: float) -> void:
 	if not playing and is_instance_valid(menu_camera):
 		menu_camera.position.x = 25.8 + sin(scene_time*0.2)*0.25
 		menu_camera.look_at(Vector3(21,1.15,20.3))
+
+func _exit_tree() -> void:
+	# Release procedural meshes before Godot 4.3 tears down the dummy renderer.
+	if DisplayServer.get_name() == "headless":
+		for item in find_children("*", "MeshInstance3D", true, false):
+			item.mesh = null

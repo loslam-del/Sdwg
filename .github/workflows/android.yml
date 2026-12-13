@@ -1,10 +1,10 @@
 name: San Vero Android
 on:
   push:
-    branches: [san-vero]
+    branches: [san-vero, san-vero-chapter-one]
   workflow_dispatch:
   pull_request:
-    branches: [san-vero]
+    branches: [san-vero, san-vero-chapter-one]
 permissions:
   contents: read
 jobs:
@@ -30,11 +30,7 @@ jobs:
       - name: Validate source and scene
         shell: bash
         run: |
-          set -o pipefail
-          godot --headless --editor --path . --import --quit 2>&1 | tee /tmp/import.log
-          godot --headless --path . --script res://game.gd --check-only
-          godot --headless --path . --quit-after 3 2>&1 | tee /tmp/scene.log
-          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/import.log /tmp/scene.log
+          bash validate.sh
       - name: Export unsigned APK and sign
         shell: bash
         run: |
@@ -44,7 +40,8 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
           sed -i "s|^custom_template/debug=.*|custom_template/debug=\"$HOME/.local/share/godot/export_templates/4.3.stable/android_debug.apk\"|" export_presets.cfg
-          godot --headless --verbose --path . --export-debug Android build/unsigned.apk
+          godot --headless --path . --export-debug Android build/unsigned.apk 2>&1 | tee /tmp/export.log
+          if grep -E 'ERROR:|Parse Error' /tmp/export.log; then exit 1; fi
           "$SDK/build-tools/34.0.0/zipalign" -f 4 build/unsigned.apk build/aligned.apk
           "$SDK/build-tools/34.0.0/apksigner" sign --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out build/san-vero.apk build/aligned.apk
           "$SDK/build-tools/34.0.0/apksigner" verify --verbose build/san-vero.apk
