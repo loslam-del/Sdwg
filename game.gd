@@ -138,7 +138,7 @@ func _make_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#cbdcf9")
-	env.ambient_light_energy = 0.65
+	env.ambient_light_energy = 0.35
 	env.fog_enabled = true
 	env.fog_light_color = Color("#c8e7f8")
 	env.fog_density = 0.002
@@ -147,7 +147,7 @@ func _make_environment() -> void:
 	sun = DirectionalLight3D.new()
 	add_child(sun)
 	sun.rotation_degrees = Vector3(-48,-35,0)
-	sun.light_energy = 1.15
+	sun.light_energy = 0.75
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 70.0
 	_box(self, Vector3(0,-0.5,0), Vector3(358,1,358), Color("#83ae65"), true)
@@ -400,7 +400,6 @@ func _make_ui() -> void:
 	fire.button_down.connect(func(): firing=true)
 	fire.button_up.connect(func(): firing=false)
 	_button(hud,"ПРЫЖОК",Vector2(1010,600),Vector2(108,85),_jump)
-	_button(hud,"АВТО",Vector2(1130,615),Vector2(120,72),_interact)
 
 	_button(hud,"II",Vector2(1180,20),Vector2(70,62),_pause_game)
 	menu = Control.new()
@@ -684,8 +683,7 @@ func _set_target() -> void:
 	target.position = checkpoints[mini(mission_index,checkpoints.size()-1)]
 
 func _refresh_hud() -> void:
-	var rounds := "—" if weapon == 0 else str(ammo[weapon])+"/"+str(capacity[weapon])
-	stats.text = "HP %d   $%d   %s\n%s  %s" % [int(health),money,"★".repeat(wanted)+"☆".repeat(5-wanted),weapon_names[weapon],rounds]
+	stats.text = "HP %d   $%d" % [int(health),money]
 	mission_label.text = "Свободная игра • пролог завершён" if story_complete else story_notes[mini(mission_index,story_notes.size()-1)]
 	stats.text = HEROES[hero] + "  |  " + stats.text
 	var delta := target.position-player.position
@@ -867,122 +865,25 @@ func _hero_wedge(parent: Node3D, points: PackedVector3Array, color: Color) -> vo
 func _make_hero_model(i: int) -> Node3D:
 	var root := Node3D.new()
 	add_child(root)
-	var skin := _hero_skin(i)
-	var hair: Color = [Color("#584136"),Color("#17191e"),Color("#9a5c51")][i]
-	var dark := Color("#272a32")
-	var top := _hero_color(i)
-	var pants: Color = [Color("#455764"),Color("#c1aa82"),Color("#436954")][i]
-	var shoulder: float = [0.245,0.202,0.218][i]
-	var height: float = [1.84,1.72,1.78][i]
-	var body_top := 1.29
-	var waist := 0.83
-	var hip := 0.73
-	var leg_color := dark if i == 2 else pants
-	for side in [-1,1]:
-		var x: float = side*0.115
-		if i == 0:
-			_hero_limb(root,Vector3(x,0.17,0),Vector3(x,hip,0),0.086,0.112,pants)
-		elif i == 1:
-			_hero_limb(root,Vector3(x,0.16,0),Vector3(x,0.30,0),0.069,0.073,Color("#f0efea"))
-			_hero_limb(root,Vector3(x,0.30,0),Vector3(x,0.54,0),0.073,0.088,skin)
-			_hero_limb(root,Vector3(x,0.53,0),Vector3(x,hip,0),0.112,0.115,pants)
-		else:
-			_hero_limb(root,Vector3(x,0.17,0),Vector3(x,hip,0),0.072,0.094,leg_color)
-		_hero_oval(root,Vector3(x,0.095,0.065),Vector3(0.205,0.16,0.34),dark)
-		_hero_oval(root,Vector3(x,0.055,0.065),Vector3(0.208,0.07,0.34),Color("#b6b7b0") if i == 0 else dark)
-	if i == 2:
-		_hero_limb(root,Vector3(0,0.58,0),Vector3(0,0.87,0),0.265,0.18,pants,14)
-		for k in range(12):
-			var angle := k*TAU/12
-			var out := Vector3(sin(angle),0,cos(angle))
-			_hero_limb(root,out*0.251+Vector3(0,0.59,0),out*0.177+Vector3(0,0.85,0),0.014,0.010,Color("#345746"),5)
-	else:
-		_hero_oval(root,Vector3(0,0.81,0),Vector3(0.43,0.25,0.30),pants)
-	# Torso tapers toward waist, with shoulders, collar, and distinct outfits.
-	_hero_limb(root,Vector3(0,waist,0),Vector3(0,body_top-0.09,0),0.18,shoulder,Color("#252937") if i==1 else top,12)
-	_hero_oval(root,Vector3(0,body_top-0.06,0),Vector3(shoulder*2,0.20,0.31),Color("#252937") if i==1 else top)
-	_hero_limb(root,Vector3(0,1.25,0),Vector3(0,1.43,0),0.092,0.087,skin)
-	for side in [-1,1]:
-		var sx: float = side*shoulder
-		var elbow := Vector3(side*(shoulder+0.075),0.96,0.015)
-		var wrist := Vector3(side*(shoulder+0.09),0.72,0.08)
-		if i == 1:
-			_hero_limb(root,Vector3(sx,1.21,0),Vector3(side*(shoulder+0.055),1.08,0),0.086,0.070,top)
-			_hero_limb(root,Vector3(side*(shoulder+0.055),1.08,0),elbow,0.069,0.057,skin)
-			_hero_limb(root,elbow,wrist,0.057,0.044,skin)
-		else:
-			_hero_limb(root,Vector3(sx,1.21,0),elbow,0.095,0.074,top)
-			_hero_limb(root,elbow,wrist,0.074,0.055,top)
-		_hero_oval(root,wrist+Vector3(0,-0.055,0.012),Vector3(0.105,0.15,0.105),skin)
-	# Small lapels, front panel, seams and buttons.
-	if i == 0:
-		_box(root,Vector3(0,1.065,0.19),Vector3(0.105,0.36,0.025),Color("#d6c6a9"))
-		for side in [-1,1]:
-			_box(root,Vector3(side*0.12,0.99,0.163),Vector3(0.105,0.045,0.024),Color("#754333"))
-		_box(root,Vector3(0,0.86,0.16),Vector3(0.36,0.055,0.05),Color("#71453a"))
-	else:
-		for side in [-1,1]:
-			var collar := _box(root,Vector3(side*0.055,1.25,0.16),Vector3(0.10,0.13,0.025),Color("#f2f1e9"))
-			collar.rotation.z = side*0.48
-		if i == 2:
-			for k in range(4):
-				_hero_oval(root,Vector3(0,0.93+k*0.079,0.185),Vector3(0.031,0.031,0.022),Color("#5b7994"))
-	# Head: a modeled jaw, ears, cheeks, eyes, nose, eyebrows and mouth.
-	var y := 1.58
-	var head_w: float = [0.39,0.35,0.38][i]
-	_hero_oval(root,Vector3(0,y,0),Vector3(head_w,0.48,0.39),skin)
-	_hero_oval(root,Vector3(0,y-0.12,0.018),Vector3(head_w*0.87,0.25,0.34),skin)
-	for side in [-1,1]:
-		_hero_oval(root,Vector3(side*head_w*0.49,y-0.005,0),Vector3(0.080,0.13,0.085),skin)
-		var ex: float = side*0.074
-		if i != 2 or side == 1:
-			_hero_oval(root,Vector3(ex,y+0.015,0.179),Vector3(0.093,0.067,0.037),Color("#fff6e8") if i != 1 else Color("#ddd6ca"))
-			_hero_oval(root,Vector3(ex,y+0.016,0.195),Vector3(0.048,0.053,0.023),Color("#5b83b9") if i==2 else dark)
-			_hero_oval(root,Vector3(ex-0.008,y+0.030,0.206),Vector3(0.015,0.015,0.009),Color("#ffffff"))
-		var brow := _box(root,Vector3(ex,y+0.078,0.174),Vector3(0.085,0.018,0.021),hair)
-		brow.rotation.z = -side*0.10
-	_hero_oval(root,Vector3(0,y-0.051,0.185),Vector3(0.066,0.075,0.085),skin.darkened(0.07))
-	_hero_oval(root,Vector3(0,y-0.126,0.175),Vector3(0.092,0.019,0.022),Color("#825b51"))
-	# Hair shell, then tapered locks. Hair on Miku covers one eye.
-	_hero_oval(root,Vector3(0,y+0.13,-0.035),Vector3(head_w+0.045,0.30,0.42),hair)
-	if i == 0:
-		for k in range(5):
-			var xx := -0.14+k*0.067
-			var lock := _hero_oval(root,Vector3(xx,y+0.19+(k%2)*0.035,0.095),Vector3(0.12,0.17,0.22),hair)
-			lock.rotation.z = -0.30
-		# Niko's original rust work jacket and side-swept brown hair.
-	elif i == 1:
-		for k in range(5):
-			var xx := -0.14+k*0.065
-			_hero_wedge(root,PackedVector3Array([Vector3(xx-0.045,y+0.20,0.14),Vector3(xx+0.055,y+0.19,0.16),Vector3(xx+0.018,y+0.012+(k%2)*0.036,0.205),Vector3(xx,y+0.11,0.09)]),hair)
-		for side in [-1,1]:
-			_hero_oval(root,Vector3(side*0.16,y+0.045,-0.04),Vector3(0.11,0.23,0.30),hair)
-	else:
-		_hero_oval(root,Vector3(0,y-0.10,-0.13),Vector3(0.42,0.64,0.23),hair)
-		for side in [-1,1]:
-			var lock := _hero_oval(root,Vector3(side*0.184,y-0.07,-0.015),Vector3(0.14,0.55,0.22),hair)
-			lock.rotation.z = side*0.10
-		var fringe := _hero_oval(root,Vector3(-0.082,y+0.06,0.177),Vector3(0.17,0.31,0.115),hair)
-		fringe.rotation.z = -0.45
-		_hero_oval(root,Vector3(0.087,y+0.16,0.14),Vector3(0.19,0.12,0.18),hair)
-		# Signature blue headphones rest around her neck.
-		var band := TorusMesh.new()
-		band.inner_radius = 0.105
-		band.outer_radius = 0.13
-		band.rings = 20
-		band.ring_segments = 8
-		var bm := MeshInstance3D.new()
-		bm.mesh = band
-		bm.material_override = _material(Color("#36547c"))
-		root.add_child(bm)
-		bm.position = Vector3(0,1.30,0.015)
-		for side in [-1,1]:
-			_hero_oval(root,Vector3(side*0.13,1.235,0.108),Vector3(0.105,0.145,0.12),Color("#346ab0"))
-			_hero_oval(root,Vector3(side*0.15,1.235,0.17),Vector3(0.062,0.095,0.025),Color("#85b6df"))
-	root.scale = Vector3.ONE*(height/1.82)
+	var scenes: Array[PackedScene] = [preload("res://characters/Niko.glb"), preload("res://characters/Sunny.glb"), preload("res://characters/Miku-Nakano.glb")]
+	var model := scenes[i].instantiate() as Node3D
+	root.add_child(model)
+	var bounds := AABB()
+	var first := true
+	for item in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := item as MeshInstance3D
+		var local_bounds: AABB = root.global_transform.affine_inverse() * mesh_instance.global_transform * mesh_instance.get_aabb()
+		bounds = local_bounds if first else bounds.merge(local_bounds)
+		first = false
+	if not first and bounds.size.y > 0.001:
+		var factor: float = 1.78 / bounds.size.y
+		model.scale *= factor
+		model.position -= Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z) * factor
 	var tag := Label3D.new()
 	tag.text = HEROES[i]
-	tag.position = Vector3(0,2.0,0)
+	tag.position = Vector3(0,1.98,0)
+	tag.font_size = 24
+	tag.pixel_size = 0.003
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	root.add_child(tag)
 	return root
