@@ -1,7 +1,7 @@
 extends Node3D
 # Original procedural city, first-person controller and mobile HUD.
 var rng := RandomNumberGenerator.new()
-const HOME := Vector3(21,0.3,22)
+const HOME := Vector3(25,0.36,23)
 const HEROES := ["Нико", "Санни", "Мику"]
 var hero := 0
 var chapter
@@ -52,6 +52,10 @@ var playing := false
 var drive_speed := 0.0
 var time_of_day := 0.0
 var sun: DirectionalLight3D
+var menu_camera: Camera3D
+var tv_screen: MeshInstance3D
+var scene_time := 0.0
+var switch_overlay: ColorRect
 var mission_index := 0
 var target: Node3D
 var checkpoints := [Vector3(21,0.2,30), Vector3(0,0.2,168), Vector3(147,0.2,-134), Vector3(147,0.2,-151), HOME, Vector3(21,0.2,30), HOME]
@@ -73,6 +77,7 @@ func _ready() -> void:
 	_box(target, Vector3(0,0.12,0), Vector3(3,0.15,3), Color("#f6c94a"))
 	_set_target()
 	_make_ui()
+	_make_menu_camera()
 	_load_game()
 	_update_hero()
 	_update_weapon()
@@ -254,8 +259,8 @@ func _update_weapon() -> void:
 		_box(gun,Vector3(0,0.015,-0.24),Vector3(0.09,0.21,0.13),dark)
 
 func _street_position() -> Vector3:
-	var road := rng.randi_range(-3,3)*ROAD
-	var along := rng.randf_range(-145,145)
+	var road := rng.randi_range(-1,1)*ROAD
+	var along := rng.randf_range(-36,36)
 	if rng.randf() < 0.5:
 		return Vector3(road+3.1,0.2,along)
 	return Vector3(along,0.2,road+3.1)
@@ -409,21 +414,28 @@ func _make_ui() -> void:
 	layer.add_child(menu)
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shade := ColorRect.new()
-	shade.color = Color(0.03,0.10,0.14,0.81)
+	shade.color = Color(0.025,0.045,0.05,0.24)
 	menu.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_label(menu,"KNIGHT DALL",Vector2(100,70),76)
 	_label(menu,"A DARLING JOURNEY",Vector2(108,160),32)
-	_label(menu,"Балтийское море • исчезновения с 1947 года",Vector2(108,258),24)
+	_label(menu,"SAN VERO  /  ГЛАВА 01",Vector2(108,258),20)
 	_label(menu,"Нико  /  Санни  /  Мику",Vector2(108,310),28)
-	_label(menu,"РАЙОН 01\nТри друга. Один дом.\nТри дня на оплату жилья.",Vector2(655,200),28)
+
 	_button(menu,"ИГРАТЬ / ПРОДОЛЖИТЬ",Vector2(110,390),Vector2(400,85),_start_game)
 	_button(menu,"НОВАЯ ИГРА",Vector2(110,490),Vector2(400,75),_new_game)
-	_label(menu,"Джойстик • свайп для обзора • смена героя",Vector2(110,610),22)
+	_label(menu,"ANDROID  /  DEVELOPMENT BUILD",Vector2(110,610),16)
+	switch_overlay = ColorRect.new()
+	switch_overlay.color = Color(0.02,0.04,0.05,0)
+	switch_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(switch_overlay)
+	switch_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.hide()
 
 func _start_game() -> void:
 	playing = true
+	camera.make_current()
+	_update_hero()
 	menu.hide()
 	hud.show()
 
@@ -437,6 +449,9 @@ func _pause_game() -> void:
 	_save_game()
 	hud.hide()
 	menu.show()
+	menu_camera.make_current()
+	for model in hero_models:
+		model.show()
 
 func _new_game() -> void:
 	_exit_car()
@@ -460,7 +475,7 @@ func _new_game() -> void:
 	_start_game()
 
 func _input(event: InputEvent) -> void:
-	if not playing:
+	if not playing or (chapter != null and chapter.phone_visible):
 		return
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
@@ -539,12 +554,12 @@ func _fire() -> void:
 	if not hit.is_empty():
 		for i in range(people.size()-1,-1,-1):
 			if people[i]["body"] == hit["collider"]:
-				people[i]["hp"] -= damage[weapon]
-				wanted = mini(5,wanted+1)
-				wanted_clock = 35
-				if people[i]["hp"] <= 0:
-					people[i]["body"].queue_free()
-					people.remove_at(i)
+				people[i]["dir"] = player.rotation.y + PI
+				people[i]["turn"] = 2.0
+				var resident: CharacterBody3D = people[i]["body"]
+				var reaction := create_tween()
+				reaction.tween_property(resident,"rotation:z",0.18,0.1)
+				reaction.tween_property(resident,"rotation:z",0.0,0.25)
 				break
 
 func _interact() -> void:
@@ -578,7 +593,7 @@ func _exit_car() -> void:
 	drive_speed = 0
 
 func _physics_process(dt: float) -> void:
-	if not playing:
+	if not playing or (chapter != null and chapter.phone_visible):
 		return
 	var axis := move_axis
 	if Input.is_key_pressed(KEY_W): axis.y -= 1
@@ -614,7 +629,9 @@ func _physics_process(dt: float) -> void:
 	if firing:
 		_fire()
 	recoil = move_toward(recoil,0,dt*0.7)
-	hand.position.z = -0.63+recoil
+	hand.rotation.z = -sin(recoil/0.12*PI)*0.85
+	hand.position.x = 0.36-sin(recoil/0.12*PI)*0.28
+	hand.position.z = -0.63-recoil
 	hand.position.y = -0.33+sin(Time.get_ticks_msec()*0.012)*axis.length()*0.017
 	_update_people(dt)
 	if wanted > 0:
@@ -761,7 +778,7 @@ func _make_landmarks() -> void:
 	_box(self,h+Vector3(0,2.85,4.9),Vector3(3.0,0.55,0.28),wall,true)
 	_box(self,h+Vector3(0,3.25,0),Vector3(12.6,0.25,10.6),Color("#514b43"),true)
 	for side in [-1,1]:
-		var roof := _box(self,h+Vector3(0,4.35,side*2.7),Vector3(13.0,0.22,5.9),Color("#765044"))
+		var roof := _box(self,h+Vector3(0,4.35,side*2.7),Vector3(13.0,0.22,5.9),Color("#765044"),true)
 		roof.rotation.x = side*0.36
 		_box(self,h+Vector3(side*3.6,1.65,5.08),Vector3(2.2,1.35,0.12),Color("#394f59"))
 		_box(self,h+Vector3(side*3.6,1.65,5.16),Vector3(0.09,1.35,0.1),Color("#c1b6a2"))
@@ -770,13 +787,27 @@ func _make_landmarks() -> void:
 	_box(self,h+Vector3(0,1.1,0.8),Vector3(3.0,0.7,0.25),Color("#53685e"))
 	_box(self,h+Vector3(0,0.65,4.0),Vector3(2.0,0.65,0.55),Color("#564638"),true)
 	_box(self,h+Vector3(0,1.4,4.0),Vector3(1.7,0.95,0.18),Color("#202b30"))
-	_box(self,h+Vector3(0,1.4,3.89),Vector3(1.52,0.78,0.03),Color("#607e86"))
+	tv_screen = _box(self,h+Vector3(0,1.4,3.89),Vector3(1.52,0.78,0.03),Color("#607e86"),true)
+	var screen_mat := StandardMaterial3D.new()
+	screen_mat.albedo_color = Color("#405e72")
+	screen_mat.emission_enabled = true
+	screen_mat.emission = Color("#7299ba")
+	tv_screen.material_override = screen_mat
+	var room_light := OmniLight3D.new()
+	room_light.light_color = Color("#ffe1b3")
+	room_light.light_energy = 0.65
+	room_light.omni_range = 9.0
+	add_child(room_light)
+	room_light.position = h+Vector3(0,2.8,0)
 	for i in range(3):
 		_box(self,h+Vector3(-3.9+i*3.4,0.55,-3.3),Vector3(2.2,0.4,1.1),Color("#6f5444"),true)
 		_box(self,h+Vector3(-3.9+i*3.4,0.8,-3.3),Vector3(2.05,0.18,1.0),Color("#a3a99b"))
+		_box(self,h+Vector3(-4.55+i*3.4,0.95,-3.3),Vector3(0.55,0.18,0.85),Color("#e4d8c3"))
+		_box(self,h+Vector3(-3.55+i*3.4,0.94,-3.3),Vector3(1.25,0.12,1.02),Color("#607d83"))
 	for i in range(3):
 		var model := _make_hero_model(i)
-		model.position = h+Vector3(-3.7+i*3.7,0.35,-1.2)
+		model.position = h+Vector3(-1.1+i*1.1,0.35,-0.5)
+		model.rotation.y = 0.0
 		hero_models.append(model)
 	# Mining district. Opening faces south; the tunnel can be explored on foot.
 	var m := Vector3(147,0,-147)
@@ -823,9 +854,19 @@ func _update_hero() -> void:
 func _cycle_hero() -> void:
 	if active_car >= 0:
 		return
-	hero = (hero+1)%HEROES.size()
-	_update_hero()
-	_save_game()
+	var old_hero := hero
+	var next_hero := (hero+1)%HEROES.size()
+	var transition := create_tween()
+	transition.tween_property(switch_overlay,"color:a",1.0,0.18)
+	transition.tween_callback(func():
+		var destination := hero_models[next_hero].position
+		hero_models[old_hero].position = player.position
+		player.position = destination
+		player.velocity = Vector3.ZERO
+		hero = next_hero
+		_update_hero()
+		_save_game())
+	transition.tween_property(switch_overlay,"color:a",0.0,0.35)
 
 # Character meshes are built from original tapered and faceted geometry.
 # Design references: Miku Nakano, real-world Sunny (OMORI); Niko is original.
@@ -895,3 +936,22 @@ func _make_hero_model(i: int) -> Node3D:
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	root.add_child(tag)
 	return root
+
+func _make_menu_camera() -> void:
+	menu_camera = Camera3D.new()
+	add_child(menu_camera)
+	menu_camera.position = Vector3(25.8,2.1,24.5)
+	menu_camera.look_at(Vector3(21,1.15,20.3))
+	menu_camera.fov = 70
+	menu_camera.make_current()
+	for model in hero_models:
+		model.show()
+
+func _process(dt: float) -> void:
+	scene_time += dt
+	if is_instance_valid(tv_screen):
+		var mat := tv_screen.material_override as StandardMaterial3D
+		mat.emission_energy_multiplier = 0.65 + sin(scene_time*3.0)*0.12
+	if not playing and is_instance_valid(menu_camera):
+		menu_camera.position.x = 25.8 + sin(scene_time*0.2)*0.25
+		menu_camera.look_at(Vector3(21,1.15,20.3))
