@@ -23,7 +23,7 @@ jobs:
           fi
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}}"
           JDK="${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")}"
-          sdkmanager --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0"
+          sdkmanager --sdk_root="$SDK" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=San Vero Debug,O=Android,C=US"
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\n' "$SDK" "$JDK" "$HOME" > ~/.config/godot/editor_settings-4.3.tres
           test -f ~/.local/share/godot/export_templates/4.3.stable/android_debug.apk
@@ -40,7 +40,11 @@ jobs:
         run: |
           set -euxo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}}"
-          godot --headless --path . --export-debug Android build/unsigned.apk
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          sed -i "s|^custom_template/debug=.*|custom_template/debug=\"$HOME/.local/share/godot/export_templates/4.3.stable/android_debug.apk\"|" export_presets.cfg
+          godot --headless --verbose --path . --export-debug Android build/unsigned.apk
           "$SDK/build-tools/34.0.0/zipalign" -f 4 build/unsigned.apk build/aligned.apk
           "$SDK/build-tools/34.0.0/apksigner" sign --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out build/san-vero.apk build/aligned.apk
           "$SDK/build-tools/34.0.0/apksigner" verify --verbose build/san-vero.apk
