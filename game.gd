@@ -433,6 +433,7 @@ func _new_game() -> void:
 	chapter.reset()
 	_set_target()
 	_update_weapon()
+	_save_game()
 	_start_game()
 
 func _input(event: InputEvent) -> void:
