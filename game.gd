@@ -4,12 +4,13 @@ var rng := RandomNumberGenerator.new()
 const HOME := Vector3(21,0.3,22)
 const HEROES := ["Нико", "Санни", "Мику"]
 var hero := 0
+var chapter: Node
 var hero_models: Array[Node3D] = []
 var hero_sleeve: MeshInstance3D
 var hero_hand_skin: Array[MeshInstance3D] = []
 var hero_button: Button
 var static_boxes: Dictionary = {}
-var story_notes := ["Выйди из дома и осмотри город", "Осмотри мост на материк", "Найди вход в старую шахту", "Осмотри заброшенный тоннель", "Вернись домой"]
+var story_notes := ["Выйди из дома и осмотри город", "Осмотри мост на материк", "Найди вход в старую шахту", "Осмотри заброшенный тоннель", "Вернись домой", "Подработай: вернись к дому", "Оплати $1000 за жильё через телефон"]
 var story_complete := false
 var note_clock := 0.0
 var note_label: Label
@@ -53,7 +54,7 @@ var time_of_day := 0.0
 var sun: DirectionalLight3D
 var mission_index := 0
 var target: Node3D
-var checkpoints := [Vector3(21,0.2,30), Vector3(0,0.2,168), Vector3(147,0.2,-134), Vector3(147,0.2,-151), HOME]
+var checkpoints := [Vector3(21,0.2,30), Vector3(0,0.2,168), Vector3(147,0.2,-134), Vector3(147,0.2,-151), HOME, Vector3(21,0.2,30), HOME]
 var materials: Dictionary = {}
 const ROAD := 42.0
 const EDGE := 170.0
@@ -65,9 +66,7 @@ func _ready() -> void:
 	_make_landmarks()
 	_flush_static_boxes()
 	_make_player()
-	for i in range(24):
-		_make_car(i)
-	for i in range(34):
+	for i in range(6):
 		_make_person(false, _street_position())
 	target = Node3D.new()
 	add_child(target)
@@ -77,6 +76,9 @@ func _ready() -> void:
 	_load_game()
 	_update_hero()
 	_update_weapon()
+	chapter = load("res://chapter_one.gd").new()
+	add_child(chapter)
+	chapter.setup(self)
 	_refresh_hud()
 
 func _material(c: Color) -> StandardMaterial3D:
@@ -373,13 +375,12 @@ func _make_ui() -> void:
 	note_label = _label(hud,"",Vector2(350,55),22)
 	note_label.modulate = Color("#ffe4a0")
 	hero_button = _button(hud,"Нико",Vector2(1030,20),Vector2(135,62),_cycle_hero)
-	var fire := _button(hud,"ОГОНЬ",Vector2(1115,470),Vector2(135,135),Callable())
+	var fire := _button(hud,"ШЛЕПОК",Vector2(1115,470),Vector2(135,135),Callable())
 	fire.button_down.connect(func(): firing=true)
 	fire.button_up.connect(func(): firing=false)
 	_button(hud,"ПРЫЖОК",Vector2(1010,600),Vector2(108,85),_jump)
 	_button(hud,"АВТО",Vector2(1130,615),Vector2(120,72),_interact)
-	_button(hud,"ОРУЖИЕ",Vector2(1010,398),Vector2(100,65),_swap)
-	_button(hud,"ЗАРЯД",Vector2(1010,475),Vector2(100,65),_reload)
+
 	_button(hud,"II",Vector2(1180,20),Vector2(70,62),_pause_game)
 	menu = Control.new()
 	layer.add_child(menu)
@@ -429,6 +430,7 @@ func _new_game() -> void:
 	_update_hero()
 	weapon = 0
 	ammo = capacity.duplicate()
+	chapter.reset()
 	_set_target()
 	_update_weapon()
 	_start_game()
@@ -462,26 +464,28 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: _jump()
-			KEY_Q: _swap()
-			KEY_R: _reload()
+			KEY_Q: chapter.open_phone()
+			KEY_R: chapter.open_phone()
 			KEY_E: _interact()
 			KEY_H: _cycle_hero()
 			KEY_ESCAPE: _pause_game()
+			KEY_P: chapter.open_phone()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if playing and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		firing = event.pressed
 
 func _look(delta: Vector2) -> void:
-	player.rotation.y -= delta.x*0.004
-	pivot.rotation.x = clampf(pivot.rotation.x-delta.y*0.004,-1.3,1.3)
+	var sensitivity: float = chapter.camera_sensitivity if chapter != null else 1.0
+	player.rotation.y -= delta.x*0.004*sensitivity
+	pivot.rotation.x = clampf(pivot.rotation.x-delta.y*0.004*sensitivity,-1.3,1.3)
 
 func _jump() -> void:
 	if playing and active_car < 0 and player.is_on_floor():
 		player.velocity.y = 5.3
 
 func _swap() -> void:
-	weapon = (weapon+1)%weapon_names.size()
+	weapon = 0
 	_update_weapon()
 
 func _reload() -> void:
@@ -503,7 +507,7 @@ func _fire() -> void:
 	cooldown = fire_delay[weapon]
 	recoil = 0.12
 	var origin := camera.global_position
-	var reach := 2.2 if weapon == 0 else 65.0
+	var reach := 2.2
 	var end := origin-camera.global_basis.z*reach
 	var query := PhysicsRayQueryParameters3D.create(origin,end)
 	query.exclude = [player.get_rid()]
@@ -601,14 +605,13 @@ func _physics_process(dt: float) -> void:
 			var offset := Vector3(rng.randf_range(-18,18),0,rng.randf_range(-18,18))
 			if offset.length() < 10: offset.z += 14
 			_make_person(true,player.position+offset)
-	if not story_complete and player.position.distance_to(target.position) < 3.0:
-		money += 100
+	if not story_complete and mission_index < 6 and player.position.distance_to(target.position) < 3.0:
+		money += 150
 		mission_index += 1
-		if mission_index >= checkpoints.size():
-			story_complete = true
-			note_label.text = "Пролог завершён. Тайна остаётся."
+		if mission_index == 6:
+			note_label.text = "Проверь телефон: счёт за жильё $1000."
 		else:
-			var notes := ["", "Город связан с материком старым мостом.", "С 1947 года шахтёры исчезают.", "В тоннеле тихо. Что произошло здесь?", "Пора вернуться к остальным."]
+			var notes := ["", "Город связан с материком старым мостом.", "С 1947 года шахтёры исчезают.", "В тоннеле тихо. Что произошло здесь?", "Пора вернуться к остальным.", "Проверь телефон: счёт за жильё $1000."]
 			note_label.text = notes[mission_index]
 		note_clock = 6.0
 		_set_target()
@@ -652,7 +655,7 @@ func _update_people(dt: float) -> void:
 			b.position = _street_position()
 
 func _set_target() -> void:
-	target.visible = not story_complete
+	target.visible = not story_complete and mission_index < 6
 	target.position = checkpoints[mini(mission_index,checkpoints.size()-1)]
 
 func _refresh_hud() -> void:
@@ -676,8 +679,8 @@ func _load_game() -> void:
 		money = maxi(0,int(data.get("money",250)))
 		mission_index = clampi(int(data.get("mission",0)),0,checkpoints.size())
 		hero = clampi(int(data.get("hero",0)),0,2)
-		story_complete = bool(data.get("story_complete",false)) or mission_index >= checkpoints.size()
-		weapon = clampi(int(data.get("weapon",0)),0,3)
+		story_complete = bool(data.get("story_complete",false))
+		weapon = 0
 		var saved = data.get("ammo",[])
 		if saved is Array and saved.size()==4:
 			for i in range(4):
