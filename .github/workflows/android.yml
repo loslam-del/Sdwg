@@ -3,6 +3,8 @@ on:
   push:
     branches: [san-vero]
   workflow_dispatch:
+  pull_request:
+    branches: [san-vero]
 permissions:
   contents: read
 jobs:
