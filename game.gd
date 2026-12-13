@@ -855,7 +855,7 @@ func _make_hero_model(i: int) -> Node3D:
 	var hip := 0.73
 	var leg_color := dark if i == 2 else pants
 	for side in [-1,1]:
-		var x := side*0.115
+		var x: float = side*0.115
 		if i == 0:
 			_hero_limb(root,Vector3(x,0.17,0),Vector3(x,hip,0),0.086,0.112,pants)
 		elif i == 1:
@@ -879,7 +879,7 @@ func _make_hero_model(i: int) -> Node3D:
 	_hero_oval(root,Vector3(0,body_top-0.06,0),Vector3(shoulder*2,0.20,0.31),Color("#252937") if i==1 else top)
 	_hero_limb(root,Vector3(0,1.25,0),Vector3(0,1.43,0),0.092,0.087,skin)
 	for side in [-1,1]:
-		var sx := side*shoulder
+		var sx: float = side*shoulder
 		var elbow := Vector3(side*(shoulder+0.075),0.96,0.015)
 		var wrist := Vector3(side*(shoulder+0.09),0.72,0.08)
 		if i == 1:
@@ -910,7 +910,7 @@ func _make_hero_model(i: int) -> Node3D:
 	_hero_oval(root,Vector3(0,y-0.12,0.018),Vector3(head_w*0.87,0.25,0.34),skin)
 	for side in [-1,1]:
 		_hero_oval(root,Vector3(side*head_w*0.49,y-0.005,0),Vector3(0.080,0.13,0.085),skin)
-		var ex := side*0.074
+		var ex: float = side*0.074
 		if i != 2 or side == 1:
 			_hero_oval(root,Vector3(ex,y+0.015,0.179),Vector3(0.093,0.067,0.037),Color("#fff6e8") if i != 1 else Color("#ddd6ca"))
 			_hero_oval(root,Vector3(ex,y+0.016,0.195),Vector3(0.048,0.053,0.023),Color("#5b83b9") if i==2 else dark)
