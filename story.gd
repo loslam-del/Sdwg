@@ -54,6 +54,9 @@ func setup(world):
 	g = world
 	make_ui()
 	make_world()
+	restore_progress()
+
+func restore_progress():
 	var data: Dictionary = g.checkpoint_data
 	if data.has("location"):
 		var loc: Array = data.location
@@ -71,7 +74,8 @@ func make_ui():
 	screen = Control.new()
 	layer.add_child(screen)
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel = g.chapter._panel(screen,Vector2(70,438),Vector2(1140,254),Color("#101b25f9"))
+	panel = g.chapter._panel(screen,Vector2(70,438),Vector2(1140,254),Color("#071318f5"))
+	rectangle(panel,Vector2(0,0),Vector2(5,254),MINT)
 	heading = g.chapter._label(panel,"",Vector2(34,20),22,MINT)
 	copy = g.chapter._label(panel,"",Vector2(34,59),25,Color("#fff6e6"))
 	copy.size = Vector2(1060,110)

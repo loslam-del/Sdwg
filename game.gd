@@ -22,6 +22,8 @@ var hand: Node3D
 var gun: Node3D
 var hud: Control
 var menu: Control
+var terminal
+var slot := 0
 var stats: Label
 var mission_label: Label
 var crosshair: Label
@@ -78,6 +80,9 @@ func _ready() -> void:
 	_set_target()
 	_make_ui()
 	_make_menu_camera()
+	for i in 3:
+		if slot_data(i).get("saved_at",0) > slot_data(slot).get("saved_at",0):
+			slot = i
 	_load_game()
 	_update_hero()
 	_update_weapon()
@@ -88,6 +93,7 @@ func _ready() -> void:
 	story.g = self
 	chapter.setup(self)
 	story.setup(self)
+	terminal.setup(self)
 	_refresh_hud()
 
 func _material(c: Color) -> StandardMaterial3D:
@@ -355,14 +361,14 @@ func _button(parent: Control, text_value: String, at: Vector2, dimensions: Vecto
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size",22)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.035,0.075,0.07,0.88)
-	style.border_color = Color("#678c7e")
+	style.bg_color = Color(0.02,0.07,0.09,0.86)
+	style.border_color = Color("#618c8b")
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(5)
+	style.set_corner_radius_all(0)
 	b.add_theme_stylebox_override("normal",style)
 	b.add_theme_stylebox_override("hover",style)
 	var pressed := style.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color("#287d85")
+	pressed.bg_color = Color("#356968")
 	b.add_theme_stylebox_override("pressed",pressed)
 	parent.add_child(b)
 	if action.is_valid():
@@ -418,18 +424,8 @@ func _make_ui() -> void:
 	menu = Control.new()
 	layer.add_child(menu)
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var shade := ColorRect.new()
-	shade.color = Color(0.025,0.045,0.05,0.24)
-	menu.add_child(shade)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_label(menu,"KNIGHT DALL",Vector2(100,70),76)
-	_label(menu,"A DARLING JOURNEY",Vector2(108,160),32)
-	_label(menu,"SAN VERO  /  ГЛАВА 01",Vector2(108,258),20)
-	_label(menu,"Нико  /  Санни  /  Мику",Vector2(108,310),28)
-
-	_button(menu,"ИГРАТЬ / ПРОДОЛЖИТЬ",Vector2(110,390),Vector2(400,85),_start_game)
-	_button(menu,"НОВАЯ ИГРА",Vector2(110,490),Vector2(400,75),_new_game)
-	_label(menu,"ANDROID  /  DEVELOPMENT BUILD",Vector2(110,610),16)
+	terminal = preload("res://terminal.gd").new()
+	menu.add_child(terminal)
 	switch_overlay = ColorRect.new()
 	switch_overlay.color = Color(0.02,0.04,0.05,0)
 	switch_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -442,6 +438,7 @@ func _start_game() -> void:
 	camera.make_current()
 	_update_hero()
 	menu.hide()
+	terminal.paused = false
 	hud.show()
 	story.resume()
 
@@ -455,6 +452,8 @@ func _pause_game() -> void:
 	_save_game()
 	hud.hide()
 	menu.show()
+	terminal.paused = true
+	terminal.home()
 	menu_camera.make_current()
 	for model in hero_models:
 		model.show()
@@ -706,16 +705,55 @@ func _refresh_hud() -> void:
 	mission_label.text = story.objective()
 	map_label.text = story.direction()
 
-func _save_game() -> void:
-	var f := FileAccess.open("user://six_missions.json",FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"money":money,"mission":mission_index,"weapon":weapon,"ammo":ammo,"hero":hero,"story_complete":story_complete,"location":[player.position.x,player.position.y,player.position.z],"yaw":player.rotation.y,"time_left":chapter.time_left,"paid":chapter.rent_paid}))
+func slot_path(index: int) -> String:
+	return "user://six_missions.json" if index == 0 else "user://chapter_slot_%d.json" % (index+1)
+
+func slot_data(index: int) -> Dictionary:
+	for suffix in ["",".backup"]:
+		var path: String = slot_path(index)+suffix
+		if not FileAccess.file_exists(path): continue
+		var record = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if record is Dictionary and record.has_all(["hero","mission","money","location","yaw","time_left","paid"]):
+			if record.location is Array and record.location.size()==3 and int(record.hero) in [0,1,2] and int(record.mission) in range(13):
+				return record
+	return {}
+
+func _save_game() -> bool:
+	var path := slot_path(slot)
+	var f := FileAccess.open(path+".tmp",FileAccess.WRITE)
+	if not f: return false
+	var record := {"saved_at":Time.get_unix_time_from_system(),"stamp":Time.get_datetime_string_from_system(),"money":money,"mission":mission_index,"ammo":ammo,"hero":hero,"story_complete":story_complete,"location":[player.position.x,player.position.y,player.position.z],"yaw":player.rotation.y,"time_left":chapter.time_left,"paid":chapter.rent_paid}
+	f.store_string(JSON.stringify(record))
+	f.flush()
+	var ok := f.get_error()==OK
+	f.close()
+	if not ok: return false
+	var dir := DirAccess.open("user://")
+	if FileAccess.file_exists(path) and dir.rename(path,path+".backup") != OK: return false
+	if dir.rename(path+".tmp",path)!=OK:
+		dir.rename(path+".backup",path)
+		return false
+	return true
+
+func restore_slot(index:int) -> void:
+	if slot_data(index).is_empty(): return
+	slot = index
+	story.reset_world()
+	_exit_car()
+	player.velocity = Vector3.ZERO
+	pivot.rotation = Vector3.ZERO
+	health = 100
+	wanted = 0
+	_load_game()
+	story.restore_progress()
+	_update_weapon()
+	_start_game()
+	_save_game()
 
 func _load_game() -> void:
-	if not FileAccess.file_exists("user://six_missions.json"):
-		return
-	var data = JSON.parse_string(FileAccess.get_file_as_string("user://six_missions.json"))
-	if data is Dictionary:
+	var data := slot_data(slot)
+	if data.is_empty(): return
+	if not data.is_empty():
 		checkpoint_data = data
 		money = maxi(0,int(data.get("money",250)))
 		mission_index = clampi(int(data.get("mission",0)),0,12)

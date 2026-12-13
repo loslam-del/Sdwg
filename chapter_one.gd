@@ -60,8 +60,8 @@ func _style(bg: Color, outline: Color, radius: int = 12) -> StyleBoxFlat:
     var s := StyleBoxFlat.new()
     s.bg_color = bg
     s.border_color = outline
-    s.set_border_width_all(2)
-    s.set_corner_radius_all(radius)
+    s.set_border_width_all(1)
+    s.set_corner_radius_all(1)
     s.content_margin_left = 10.0
     s.content_margin_right = 10.0
     return s
@@ -93,8 +93,8 @@ func _button(parent: Control, caption: String, pos: Vector2, dimensions: Vector2
     b.focus_mode = Control.FOCUS_NONE
     b.add_theme_font_size_override("font_size", 20)
     b.add_theme_color_override("font_color", Color("#e0f9e6"))
-    b.add_theme_stylebox_override("normal", _style(Color("#172923"), Color("#547c69")))
-    b.add_theme_stylebox_override("hover", _style(Color("#254a3a"), Color("#9fc9a9")))
+    b.add_theme_stylebox_override("normal", _style(Color("#102328"), Color("#628e8b")))
+    b.add_theme_stylebox_override("hover", _style(Color("#244848"), Color("#9fc9a9")))
     b.add_theme_stylebox_override("pressed", _style(Color("#366a4b"), Color("#b5f2c3")))
     b.pressed.connect(callback)
     return b
@@ -102,7 +102,6 @@ func _button(parent: Control, caption: String, pos: Vector2, dimensions: Vector2
 func _build_ui() -> void:
     var canvas: CanvasLayer = game.hud.get_parent()
     phone_button = _button(game.hud, "ТЕЛЕФОН", Vector2(845, 20), Vector2(165, 60), Callable(self, "open_phone"))
-    _button(game.menu, "НАСТРОЙКИ", Vector2(535, 490), Vector2(280, 75), Callable(self, "open_settings"))
     var root := Control.new()
     canvas.add_child(root)
     root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -117,7 +116,7 @@ func _build_ui() -> void:
     shade.color = Color(0.005, 0.015, 0.015, 0.25)
     shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _panel(phone, Vector2(835, 24), Vector2(410, 672), Color("#101519"))
-    _panel(phone, Vector2(850, 43), Vector2(380, 634), Color("#20333c"))
+    _panel(phone, Vector2(850, 43), Vector2(380, 634), Color("#122a30"))
     _label(phone, "SV MOBILE     •     LTE", Vector2(873, 57), 17)
     _button(phone, "×", Vector2(1170, 51), Vector2(44, 44), Callable(self, "close_phone"))
     _label(phone, "San Vero", Vector2(873, 105), 34)
@@ -150,8 +149,8 @@ func _build_ui() -> void:
     settings.add_child(settings_bg)
     settings_bg.color = Color(0.01, 0.025, 0.027, 0.92)
     settings_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    _panel(settings, Vector2(300, 103), Vector2(675, 500), Color("#162521"))
-    _label(settings, "СИСТЕМА  /  НАСТРОЙКИ", Vector2(343, 143), 32, Color("#c1ebc3"))
+    _panel(settings, Vector2(300, 103), Vector2(675, 500), Color("#0b1c21"))
+    _label(settings, "СИСТЕМА  /  НАСТРОЙКИ", Vector2(343, 143), 32, Color("#abeada"))
     _button(settings, "НАЗАД", Vector2(754, 147), Vector2(175, 56), Callable(self, "close_settings"))
     _label(settings, "Чувствительность камеры", Vector2(343, 255), 23)
     var sens := HSlider.new()
@@ -244,9 +243,9 @@ func pay_rent() -> void:
     _update_display()
 
 func save_now() -> void:
-    game._save_game()
+    var ok: bool = game._save_game()
     _write_save()
-    _announce("Игра сохранена.")
+    _announce("Сохранено в слот %02d" % (game.slot+1) if ok else "Не удалось записать сохранение")
 
 func _remaining_text() -> String:
     if rent_paid:

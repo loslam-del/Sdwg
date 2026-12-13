@@ -16,3 +16,6 @@ check chapter --script tests/chapter.gd
 grep -q '^PASS:' "$tmp/chapter.log"
 check route --fixed-fps 60 --script tests/route.gd
 grep -q '^ROUTE 11 .*talk' "$tmp/route.log"
+export XDG_DATA_HOME="$tmp/test-slots"
+check slots --script tests/slots.gd
+grep -q '^PASS:' "$tmp/slots.log"
