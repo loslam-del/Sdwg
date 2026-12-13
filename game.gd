@@ -285,10 +285,31 @@ func _make_person(police: bool, pos: Vector3) -> void:
 	var b := CharacterBody3D.new()
 	add_child(b)
 	b.position = pos
-	var shirt := Color("#344b77") if police else Color.from_hsv(rng.randf(),0.55,0.85)
+	# Six distinct original anime-inspired residents; separate palettes and hair silhouettes.
+	var variant_id: int = people.size() % 6
+	var shirts: Array[Color] = [Color("#8d596a"),Color("#3b8190"),Color("#b48b59"),Color("#665e99"),Color("#54785b"),Color("#a86653")]
+	var hair_colors: Array[Color] = [Color("#543649"),Color("#cba77c"),Color("#333d55"),Color("#a66561"),Color("#e4d1aa"),Color("#4c7a86")]
+	var eye_colors: Array[Color] = [Color("#6b92ad"),Color("#447e70"),Color("#986e5c"),Color("#645b9e"),Color("#568d9b"),Color("#7a6096")]
+	var shirt: Color = Color("#344b77") if police else shirts[variant_id]
+	var hair_color: Color = Color("#233347") if police else hair_colors[variant_id]
 	_box(b,Vector3(0,0.99,0),Vector3(0.47,0.61,0.29),shirt)
-	_sphere(b,Vector3(0,1.52,0),Vector3(0.38,0.43,0.38),Color("#dfad83"))
-	_box(b,Vector3(0,1.67,0.02),Vector3(0.36,0.10,0.33),Color("#4a3c36"))
+	_sphere(b,Vector3(0,1.52,0),Vector3(0.38,0.43,0.38),Color("#e3b89e"))
+	_sphere(b,Vector3(0,1.76,-0.05),Vector3(0.40,0.23,0.38),hair_color)
+	for lock_i in range(3+variant_id%3):
+		var hx: float = -0.15+lock_i*0.095
+		var strand := _sphere(b,Vector3(hx,1.77-(lock_i%2)*0.07,0.165),Vector3(0.14,0.22,0.16),hair_color)
+		strand.rotation.z = -0.15+lock_i*0.09
+	if variant_id%2 == 0:
+		for side in [-1,1]:
+			_sphere(b,Vector3(side*0.26,1.44,-0.03),Vector3(0.14,0.40,0.20),hair_color)
+	var eyes: Array[MeshInstance3D] = []
+	for side in [-1,1]:
+		var ex: float = side*0.13
+		_sphere(b,Vector3(ex,1.54,0.346),Vector3(0.085,0.078,0.026),Color("#fbf5eb"))
+		var iris := _sphere(b,Vector3(ex,1.54,0.369),Vector3(0.044,0.057,0.018),eye_colors[variant_id])
+		eyes.append(iris)
+		_box(b,Vector3(ex,1.63,0.343),Vector3(0.09,0.018,0.018),hair_color)
+	_sphere(b,Vector3(0,1.40,0.355),Vector3(0.080,0.014,0.017),Color("#985f65"))
 	var left := _box(b,Vector3(-0.13,0.38,0),Vector3(0.19,0.72,0.21),Color("#48536a"))
 	var right := _box(b,Vector3(0.13,0.38,0),Vector3(0.19,0.72,0.21),Color("#48536a"))
 	_box(b,Vector3(-0.32,0.98,0),Vector3(0.14,0.55,0.15),shirt)
@@ -300,7 +321,7 @@ func _make_person(police: bool, pos: Vector3) -> void:
 	col.shape = cap
 	col.position.y = 0.83
 	b.add_child(col)
-	people.append({"body":b,"left":left,"right":right,"hp":100,"police":police,"dir":rng.randf_range(-PI,PI),"turn":rng.randf_range(1,5),"phase":rng.randf()*TAU})
+	people.append({"body":b,"left":left,"right":right,"eyes":eyes,"hp":100,"police":police,"dir":rng.randf_range(-PI,PI),"turn":rng.randf_range(1,5),"phase":rng.randf()*TAU})
 
 func _label(parent: Control, text_value: String, at: Vector2, size_value: int) -> Label:
 	var l := Label.new()
@@ -650,6 +671,9 @@ func _update_people(dt: float) -> void:
 		b.move_and_slide()
 		b.rotation.y = atan2(-dir.x,-dir.z)
 		p["phase"] += dt*speed*5
+		var blink: float = 0.13 if fmod(p["phase"], 19.0) < 0.38 else 1.0
+		for iris in p["eyes"]:
+			iris.scale.y = 0.057 * blink
 		p["left"].rotation.x = sin(p["phase"])*0.45
 		p["right"].rotation.x = -sin(p["phase"])*0.45
 		if absf(b.position.x)>EDGE or absf(b.position.z)>EDGE or b.position.y < -8:
