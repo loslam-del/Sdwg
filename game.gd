@@ -1,15 +1,17 @@
 extends Node3D
 # Original procedural city, first-person controller and mobile HUD.
 var rng := RandomNumberGenerator.new()
-const HOME := Vector3(21,0.3,22)
+const HOME := Vector3(25,0.36,23)
 const HEROES := ["Нико", "Санни", "Мику"]
-var hero := 0
+var hero := 1
+var chapter
+var story
+var checkpoint_data := {}
 var hero_models: Array[Node3D] = []
 var hero_sleeve: MeshInstance3D
 var hero_hand_skin: Array[MeshInstance3D] = []
 var hero_button: Button
 var static_boxes: Dictionary = {}
-var story_notes := ["Выйди из дома и осмотри город", "Осмотри мост на материк", "Найди вход в старую шахту", "Осмотри заброшенный тоннель", "Вернись домой"]
 var story_complete := false
 var note_clock := 0.0
 var note_label: Label
@@ -20,6 +22,8 @@ var hand: Node3D
 var gun: Node3D
 var hud: Control
 var menu: Control
+var terminal
+var slot := 0
 var stats: Label
 var mission_label: Label
 var crosshair: Label
@@ -51,9 +55,12 @@ var playing := false
 var drive_speed := 0.0
 var time_of_day := 0.0
 var sun: DirectionalLight3D
+var menu_camera: Camera3D
+var tv_screen: MeshInstance3D
+var scene_time := 0.0
+var switch_overlay: ColorRect
 var mission_index := 0
 var target: Node3D
-var checkpoints := [Vector3(21,0.2,30), Vector3(0,0.2,168), Vector3(147,0.2,-134), Vector3(147,0.2,-151), HOME]
 var materials: Dictionary = {}
 const ROAD := 42.0
 const EDGE := 170.0
@@ -65,18 +72,28 @@ func _ready() -> void:
 	_make_landmarks()
 	_flush_static_boxes()
 	_make_player()
-	for i in range(24):
-		_make_car(i)
-	for i in range(34):
+	for i in range(6):
 		_make_person(false, _street_position())
 	target = Node3D.new()
 	add_child(target)
 	_box(target, Vector3(0,0.12,0), Vector3(3,0.15,3), Color("#f6c94a"))
 	_set_target()
 	_make_ui()
+	_make_menu_camera()
+	for i in 3:
+		if slot_data(i).get("saved_at",0) > slot_data(slot).get("saved_at",0):
+			slot = i
 	_load_game()
 	_update_hero()
 	_update_weapon()
+	chapter = load("res://chapter_one.gd").new()
+	add_child(chapter)
+	story = preload("res://story.gd").new()
+	add_child(story)
+	story.g = self
+	chapter.setup(self)
+	story.setup(self)
+	terminal.setup(self)
 	_refresh_hud()
 
 func _material(c: Color) -> StandardMaterial3D:
@@ -128,15 +145,15 @@ func _make_environment() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#58a8ef")
-	sky_mat.sky_horizon_color = Color("#d3edff")
+	sky_mat.sky_top_color = Color("#648da9")
+	sky_mat.sky_horizon_color = Color("#b9c9cc")
 	sky_mat.ground_horizon_color = Color("#b5c8bf")
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#cbdcf9")
-	env.ambient_light_energy = 0.65
+	env.ambient_light_energy = 0.35
 	env.fog_enabled = true
 	env.fog_light_color = Color("#c8e7f8")
 	env.fog_density = 0.002
@@ -145,10 +162,10 @@ func _make_environment() -> void:
 	sun = DirectionalLight3D.new()
 	add_child(sun)
 	sun.rotation_degrees = Vector3(-48,-35,0)
-	sun.light_energy = 1.15
+	sun.light_energy = 0.75
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 70.0
-	_box(self, Vector3(0,-0.5,0), Vector3(358,1,358), Color("#83ae65"), true)
+	_box(self, Vector3(0,-0.5,0), Vector3(358,1,358), Color("#637c4d"), true)
 
 func _make_city() -> void:
 	for i in range(-4,5):
@@ -163,7 +180,7 @@ func _make_city() -> void:
 	for x in range(-4,4):
 		for z in range(-4,4):
 			var center := Vector3((x+0.5)*ROAD,0,(z+0.5)*ROAD)
-			_box(self, center+Vector3(0,0.11,0), Vector3(31,0.22,31), Color("#d1cfbc"))
+			_box(self, center+Vector3(0,0.11,0), Vector3(31,0.22,31), Color("#92918a"))
 			if (x == 0 and z == 0) or (x == 3 and z == -4):
 				continue
 			if (x+z+16)%5 == 0:
@@ -187,14 +204,17 @@ func _tree(p: Vector3) -> void:
 
 func _building(p: Vector3, h: float, w: float, d: float) -> void:
 	var palette := [Color("#f1c79a"),Color("#e4a093"),Color("#e8e2c9"),Color("#9dbbd1"),Color("#c4b8db")]
-	var color: Color = palette[rng.randi_range(0,palette.size()-1)]
+	var color: Color = palette[rng.randi_range(0,palette.size()-1)].darkened(0.18)
 	_box(self,p+Vector3(0,h/2+0.2,0),Vector3(w,h,d),color,true)
 	_box(self,p+Vector3(0,h+0.35,0),Vector3(w+0.5,0.4,d+0.5),Color("#696b79"))
 	_box(self,p+Vector3(0,1.3,d/2+0.03),Vector3(1.4,2.2,0.1),Color("#65564c"))
+	_box(self,p+Vector3(0,0.45,0),Vector3(w+0.15,0.65,d+0.15),Color("#77756d"))
+	_box(self,p+Vector3(0,2.55,d/2+0.55),Vector3(2.7,0.18,1.4),Color("#555b57"))
 	for floor_i in range(1,int(h/2.5)+1):
 		var y := floor_i*2.35
 		if y > h-0.8:
 			break
+		_box(self,p+Vector3(0,y-0.8,0),Vector3(w+0.12,0.13,d+0.12),color.darkened(0.2))
 		for side in [-1,1]:
 			for k in range(3):
 				_box(self,p+Vector3((k-1)*w/3.5,y,side*(d/2+0.045)),Vector3(1.25,1.25,0.09),Color("#58778d"))
@@ -249,13 +269,13 @@ func _update_weapon() -> void:
 		_box(gun,Vector3(0,0.015,-0.24),Vector3(0.09,0.21,0.13),dark)
 
 func _street_position() -> Vector3:
-	var road := rng.randi_range(-3,3)*ROAD
-	var along := rng.randf_range(-145,145)
+	var road := rng.randi_range(-1,1)*ROAD
+	var along := rng.randf_range(-36,36)
 	if rng.randf() < 0.5:
 		return Vector3(road+3.1,0.2,along)
 	return Vector3(along,0.2,road+3.1)
 
-func _make_car(i: int) -> void:
+func _make_car(i: int) -> CharacterBody3D:
 	var b := CharacterBody3D.new()
 	add_child(b)
 	b.position = _street_position()
@@ -277,16 +297,37 @@ func _make_car(i: int) -> void:
 	col.shape = shape
 	col.position.y = 0.7
 	b.add_child(col)
-	cars.append({"body":b})
+	return b
 
 func _make_person(police: bool, pos: Vector3) -> void:
 	var b := CharacterBody3D.new()
 	add_child(b)
 	b.position = pos
-	var shirt := Color("#344b77") if police else Color.from_hsv(rng.randf(),0.55,0.85)
+	# Six distinct original anime-inspired residents; separate palettes and hair silhouettes.
+	var variant_id: int = people.size() % 6
+	var shirts: Array[Color] = [Color("#8d596a"),Color("#3b8190"),Color("#b48b59"),Color("#665e99"),Color("#54785b"),Color("#a86653")]
+	var hair_colors: Array[Color] = [Color("#543649"),Color("#cba77c"),Color("#333d55"),Color("#a66561"),Color("#e4d1aa"),Color("#4c7a86")]
+	var eye_colors: Array[Color] = [Color("#6b92ad"),Color("#447e70"),Color("#986e5c"),Color("#645b9e"),Color("#568d9b"),Color("#7a6096")]
+	var shirt: Color = Color("#344b77") if police else shirts[variant_id]
+	var hair_color: Color = Color("#233347") if police else hair_colors[variant_id]
 	_box(b,Vector3(0,0.99,0),Vector3(0.47,0.61,0.29),shirt)
-	_sphere(b,Vector3(0,1.52,0),Vector3(0.38,0.43,0.38),Color("#dfad83"))
-	_box(b,Vector3(0,1.67,0.02),Vector3(0.36,0.10,0.33),Color("#4a3c36"))
+	_sphere(b,Vector3(0,1.52,0),Vector3(0.38,0.43,0.38),Color("#e3b89e"))
+	_sphere(b,Vector3(0,1.76,-0.05),Vector3(0.40,0.23,0.38),hair_color)
+	for lock_i in range(3+variant_id%3):
+		var hx: float = -0.15+lock_i*0.095
+		var strand := _sphere(b,Vector3(hx,1.77-(lock_i%2)*0.07,0.165),Vector3(0.14,0.22,0.16),hair_color)
+		strand.rotation.z = -0.15+lock_i*0.09
+	if variant_id%2 == 0:
+		for side in [-1,1]:
+			_sphere(b,Vector3(side*0.26,1.44,-0.03),Vector3(0.14,0.40,0.20),hair_color)
+	var eyes: Array[MeshInstance3D] = []
+	for side in [-1,1]:
+		var ex: float = side*0.13
+		_sphere(b,Vector3(ex,1.54,0.346),Vector3(0.085,0.078,0.026),Color("#fbf5eb"))
+		var iris := _sphere(b,Vector3(ex,1.54,0.369),Vector3(0.044,0.057,0.018),eye_colors[variant_id])
+		eyes.append(iris)
+		_box(b,Vector3(ex,1.63,0.343),Vector3(0.09,0.018,0.018),hair_color)
+	_sphere(b,Vector3(0,1.40,0.355),Vector3(0.080,0.014,0.017),Color("#985f65"))
 	var left := _box(b,Vector3(-0.13,0.38,0),Vector3(0.19,0.72,0.21),Color("#48536a"))
 	var right := _box(b,Vector3(0.13,0.38,0),Vector3(0.19,0.72,0.21),Color("#48536a"))
 	_box(b,Vector3(-0.32,0.98,0),Vector3(0.14,0.55,0.15),shirt)
@@ -298,7 +339,7 @@ func _make_person(police: bool, pos: Vector3) -> void:
 	col.shape = cap
 	col.position.y = 0.83
 	b.add_child(col)
-	people.append({"body":b,"left":left,"right":right,"hp":100,"police":police,"dir":rng.randf_range(-PI,PI),"turn":rng.randf_range(1,5),"phase":rng.randf()*TAU})
+	people.append({"body":b,"left":left,"right":right,"eyes":eyes,"hp":100,"police":police,"dir":rng.randf_range(-PI,PI),"turn":rng.randf_range(1,5),"phase":rng.randf()*TAU})
 
 func _label(parent: Control, text_value: String, at: Vector2, size_value: int) -> Label:
 	var l := Label.new()
@@ -320,14 +361,14 @@ func _button(parent: Control, text_value: String, at: Vector2, dimensions: Vecto
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size",22)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08,0.13,0.17,0.70)
-	style.border_color = Color(1,1,1,0.5)
+	style.bg_color = Color(0.02,0.07,0.09,0.86)
+	style.border_color = Color("#618c8b")
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(20)
+	style.set_corner_radius_all(0)
 	b.add_theme_stylebox_override("normal",style)
 	b.add_theme_stylebox_override("hover",style)
 	var pressed := style.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color("#287d85")
+	pressed.bg_color = Color("#356968")
 	b.add_theme_stylebox_override("pressed",pressed)
 	parent.add_child(b)
 	if action.is_valid():
@@ -342,9 +383,9 @@ func _make_ui() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stats = _label(hud,"",Vector2(24,18),25)
-	mission_label = _label(hud,"",Vector2(24,100),20)
-	map_label = _label(hud,"",Vector2(24,132),18)
-	crosshair = _label(hud,"+",Vector2(627,335),38)
+	mission_label = _label(hud,"",Vector2(24,65),20)
+	map_label = _label(hud,"",Vector2(24,92),16)
+	crosshair = _label(hud,"+",Vector2(635,350),18)
 	stick = Control.new()
 	hud.add_child(stick)
 	stick.position = Vector2(22,470)
@@ -373,35 +414,33 @@ func _make_ui() -> void:
 	note_label = _label(hud,"",Vector2(350,55),22)
 	note_label.modulate = Color("#ffe4a0")
 	hero_button = _button(hud,"Нико",Vector2(1030,20),Vector2(135,62),_cycle_hero)
-	var fire := _button(hud,"ОГОНЬ",Vector2(1115,470),Vector2(135,135),Callable())
+	var fire := _button(hud,"ШЛЕПОК",Vector2(1130,490),Vector2(120,100),Callable())
+	fire.name = "Slap"
 	fire.button_down.connect(func(): firing=true)
 	fire.button_up.connect(func(): firing=false)
-	_button(hud,"ПРЫЖОК",Vector2(1010,600),Vector2(108,85),_jump)
-	_button(hud,"АВТО",Vector2(1130,615),Vector2(120,72),_interact)
-	_button(hud,"ОРУЖИЕ",Vector2(1010,398),Vector2(100,65),_swap)
-	_button(hud,"ЗАРЯД",Vector2(1010,475),Vector2(100,65),_reload)
+	_button(hud,"ПРЫЖОК",Vector2(1120,610),Vector2(130,65),_jump)
+
 	_button(hud,"II",Vector2(1180,20),Vector2(70,62),_pause_game)
 	menu = Control.new()
 	layer.add_child(menu)
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var shade := ColorRect.new()
-	shade.color = Color(0.03,0.10,0.14,0.81)
-	menu.add_child(shade)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_label(menu,"SAN VERO",Vector2(100,70),100)
-	_label(menu,"Остров тайн",Vector2(108,190),44)
-	_label(menu,"Балтийское море • исчезновения с 1947 года",Vector2(108,258),24)
-	_label(menu,"Нико  /  Санни  /  Мику",Vector2(108,310),28)
-	_label(menu,"Старые шахты закрыты.\nГоворят, там пропадают люди.\nНо так ли это?",Vector2(655,200),28)
-	_button(menu,"ИГРАТЬ / ПРОДОЛЖИТЬ",Vector2(110,390),Vector2(400,85),_start_game)
-	_button(menu,"НОВАЯ ИГРА",Vector2(110,490),Vector2(400,75),_new_game)
-	_label(menu,"Джойстик • свайп для обзора • смена героя",Vector2(110,610),22)
+	terminal = preload("res://terminal.gd").new()
+	menu.add_child(terminal)
+	switch_overlay = ColorRect.new()
+	switch_overlay.color = Color(0.02,0.04,0.05,0)
+	switch_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(switch_overlay)
+	switch_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.hide()
 
 func _start_game() -> void:
 	playing = true
+	camera.make_current()
+	_update_hero()
 	menu.hide()
+	terminal.paused = false
 	hud.show()
+	story.resume()
 
 func _pause_game() -> void:
 	playing = false
@@ -413,6 +452,11 @@ func _pause_game() -> void:
 	_save_game()
 	hud.hide()
 	menu.show()
+	terminal.paused = true
+	terminal.home()
+	menu_camera.make_current()
+	for model in hero_models:
+		model.show()
 
 func _new_game() -> void:
 	_exit_car()
@@ -425,16 +469,19 @@ func _new_game() -> void:
 	wanted = 0
 	mission_index = 0
 	story_complete = false
-	hero = 0
+	hero = 1
+	story.reset_world()
 	_update_hero()
 	weapon = 0
 	ammo = capacity.duplicate()
+	chapter.reset()
 	_set_target()
 	_update_weapon()
+	_save_game()
 	_start_game()
 
 func _input(event: InputEvent) -> void:
-	if not playing:
+	if not playing or (chapter != null and chapter.phone_visible):
 		return
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
@@ -462,26 +509,28 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: _jump()
-			KEY_Q: _swap()
-			KEY_R: _reload()
+			KEY_Q: chapter.open_phone()
+			KEY_R: chapter.open_phone()
 			KEY_E: _interact()
 			KEY_H: _cycle_hero()
 			KEY_ESCAPE: _pause_game()
+			KEY_P: chapter.open_phone()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if playing and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+	if playing and mission_index>=12 and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		firing = event.pressed
 
 func _look(delta: Vector2) -> void:
-	player.rotation.y -= delta.x*0.004
-	pivot.rotation.x = clampf(pivot.rotation.x-delta.y*0.004,-1.3,1.3)
+	var sensitivity: float = chapter.camera_sensitivity if chapter != null else 1.0
+	player.rotation.y -= delta.x*0.004*sensitivity
+	pivot.rotation.x = clampf(pivot.rotation.x-delta.y*0.004*sensitivity,-1.3,1.3)
 
 func _jump() -> void:
 	if playing and active_car < 0 and player.is_on_floor():
 		player.velocity.y = 5.3
 
 func _swap() -> void:
-	weapon = (weapon+1)%weapon_names.size()
+	weapon = 0
 	_update_weapon()
 
 func _reload() -> void:
@@ -503,7 +552,7 @@ func _fire() -> void:
 	cooldown = fire_delay[weapon]
 	recoil = 0.12
 	var origin := camera.global_position
-	var reach := 2.2 if weapon == 0 else 65.0
+	var reach := 2.2
 	var end := origin-camera.global_basis.z*reach
 	var query := PhysicsRayQueryParameters3D.create(origin,end)
 	query.exclude = [player.get_rid()]
@@ -511,12 +560,12 @@ func _fire() -> void:
 	if not hit.is_empty():
 		for i in range(people.size()-1,-1,-1):
 			if people[i]["body"] == hit["collider"]:
-				people[i]["hp"] -= damage[weapon]
-				wanted = mini(5,wanted+1)
-				wanted_clock = 35
-				if people[i]["hp"] <= 0:
-					people[i]["body"].queue_free()
-					people.remove_at(i)
+				people[i]["dir"] = player.rotation.y + PI
+				people[i]["turn"] = 2.0
+				var resident: CharacterBody3D = people[i]["body"]
+				var reaction := create_tween()
+				reaction.tween_property(resident,"rotation:z",0.18,0.1)
+				reaction.tween_property(resident,"rotation:z",0.0,0.25)
 				break
 
 func _interact() -> void:
@@ -550,7 +599,7 @@ func _exit_car() -> void:
 	drive_speed = 0
 
 func _physics_process(dt: float) -> void:
-	if not playing:
+	if not playing or (chapter != null and chapter.phone_visible):
 		return
 	var axis := move_axis
 	if Input.is_key_pressed(KEY_W): axis.y -= 1
@@ -560,8 +609,8 @@ func _physics_process(dt: float) -> void:
 	axis = axis.limit_length()
 	if active_car < 0:
 		var wish := player.global_basis*Vector3(axis.x,0,axis.y)
-		player.velocity.x = wish.x*5.7
-		player.velocity.z = wish.z*5.7
+		player.velocity.x = wish.x*story.speed()
+		player.velocity.z = wish.z*story.speed()
 		if not player.is_on_floor():
 			player.velocity.y -= 15*dt
 		player.move_and_slide()
@@ -586,7 +635,9 @@ func _physics_process(dt: float) -> void:
 	if firing:
 		_fire()
 	recoil = move_toward(recoil,0,dt*0.7)
-	hand.position.z = -0.63+recoil
+	hand.rotation.z = -sin(recoil/0.12*PI)*0.85
+	hand.position.x = 0.36-sin(recoil/0.12*PI)*0.28
+	hand.position.z = -0.63-recoil
 	hand.position.y = -0.33+sin(Time.get_ticks_msec()*0.012)*axis.length()*0.017
 	_update_people(dt)
 	if wanted > 0:
@@ -601,18 +652,7 @@ func _physics_process(dt: float) -> void:
 			var offset := Vector3(rng.randf_range(-18,18),0,rng.randf_range(-18,18))
 			if offset.length() < 10: offset.z += 14
 			_make_person(true,player.position+offset)
-	if not story_complete and player.position.distance_to(target.position) < 3.0:
-		money += 100
-		mission_index += 1
-		if mission_index >= checkpoints.size():
-			story_complete = true
-			note_label.text = "Пролог завершён. Тайна остаётся."
-		else:
-			var notes := ["", "Город связан с материком старым мостом.", "С 1947 года шахтёры исчезают.", "В тоннеле тихо. Что произошло здесь?", "Пора вернуться к остальным."]
-			note_label.text = notes[mission_index]
-		note_clock = 6.0
-		_set_target()
-		_save_game()
+	story.check_arrival()
 	if health <= 0:
 		_exit_car()
 		health = 100
@@ -646,38 +686,80 @@ func _update_people(dt: float) -> void:
 		b.move_and_slide()
 		b.rotation.y = atan2(-dir.x,-dir.z)
 		p["phase"] += dt*speed*5
+		var blink: float = 0.13 if fmod(p["phase"], 19.0) < 0.38 else 1.0
+		for iris in p["eyes"]:
+			iris.scale.y = 0.057 * blink
 		p["left"].rotation.x = sin(p["phase"])*0.45
 		p["right"].rotation.x = -sin(p["phase"])*0.45
 		if absf(b.position.x)>EDGE or absf(b.position.z)>EDGE or b.position.y < -8:
 			b.position = _street_position()
 
 func _set_target() -> void:
-	target.visible = not story_complete
-	target.position = checkpoints[mini(mission_index,checkpoints.size()-1)]
+	if story != null:
+		story.mark_target()
 
 func _refresh_hud() -> void:
-	var rounds := "—" if weapon == 0 else str(ammo[weapon])+"/"+str(capacity[weapon])
-	stats.text = "HP %d   $%d   %s\n%s  %s" % [int(health),money,"★".repeat(wanted)+"☆".repeat(5-wanted),weapon_names[weapon],rounds]
-	mission_label.text = "Свободная игра • пролог завершён" if story_complete else story_notes[mini(mission_index,story_notes.size()-1)]
-	stats.text = HEROES[hero] + "  |  " + stats.text
-	var delta := target.position-player.position
-	map_label.text = "" if story_complete else "Цель: %.0f м  •  X %.0f / Z %.0f" % [delta.length(),target.position.x,target.position.z]
+	if story == null:
+		return
+	stats.text = HEROES[hero] + "    |    $%d" % money
+	mission_label.text = story.objective()
+	map_label.text = story.direction()
 
-func _save_game() -> void:
-	var f := FileAccess.open("user://save.json",FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify({"money":money,"mission":mission_index,"weapon":weapon,"ammo":ammo,"hero":hero,"story_complete":story_complete}))
+func slot_path(index: int) -> String:
+	return "user://six_missions.json" if index == 0 else "user://chapter_slot_%d.json" % (index+1)
+
+func slot_data(index: int) -> Dictionary:
+	for suffix in ["",".backup"]:
+		var path: String = slot_path(index)+suffix
+		if not FileAccess.file_exists(path): continue
+		var record = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if record is Dictionary and record.has_all(["hero","mission","money","location","yaw","time_left","paid"]):
+			if record.location is Array and record.location.size()==3 and int(record.hero) in [0,1,2] and int(record.mission) in range(13):
+				return record
+	return {}
+
+func _save_game() -> bool:
+	var path := slot_path(slot)
+	var f := FileAccess.open(path+".tmp",FileAccess.WRITE)
+	if not f: return false
+	var record := {"saved_at":Time.get_unix_time_from_system(),"stamp":Time.get_datetime_string_from_system(),"money":money,"mission":mission_index,"ammo":ammo,"hero":hero,"story_complete":story_complete,"location":[player.position.x,player.position.y,player.position.z],"yaw":player.rotation.y,"time_left":chapter.time_left,"paid":chapter.rent_paid}
+	f.store_string(JSON.stringify(record))
+	f.flush()
+	var ok := f.get_error()==OK
+	f.close()
+	if not ok: return false
+	var dir := DirAccess.open("user://")
+	if FileAccess.file_exists(path) and dir.rename(path,path+".backup") != OK: return false
+	if dir.rename(path+".tmp",path)!=OK:
+		dir.rename(path+".backup",path)
+		return false
+	return true
+
+func restore_slot(index:int) -> void:
+	if slot_data(index).is_empty(): return
+	slot = index
+	story.reset_world()
+	_exit_car()
+	player.velocity = Vector3.ZERO
+	pivot.rotation = Vector3.ZERO
+	health = 100
+	wanted = 0
+	_load_game()
+	story.restore_progress()
+	_update_weapon()
+	_start_game()
+	_save_game()
 
 func _load_game() -> void:
-	if not FileAccess.file_exists("user://save.json"):
-		return
-	var data = JSON.parse_string(FileAccess.get_file_as_string("user://save.json"))
-	if data is Dictionary:
+	var data := slot_data(slot)
+	if data.is_empty(): return
+	if not data.is_empty():
+		checkpoint_data = data
 		money = maxi(0,int(data.get("money",250)))
-		mission_index = clampi(int(data.get("mission",0)),0,checkpoints.size())
+		mission_index = clampi(int(data.get("mission",0)),0,12)
 		hero = clampi(int(data.get("hero",0)),0,2)
-		story_complete = bool(data.get("story_complete",false)) or mission_index >= checkpoints.size()
-		weapon = clampi(int(data.get("weapon",0)),0,3)
+		story_complete = bool(data.get("story_complete",false))
+		weapon = 0
 		var saved = data.get("ammo",[])
 		if saved is Array and saved.size()==4:
 			for i in range(4):
@@ -730,19 +812,38 @@ func _make_landmarks() -> void:
 		_box(self,h+Vector3(side*5.9,1.65,0),Vector3(0.28,3,10),wall,true)
 		_box(self,h+Vector3(side*3.65,1.65,4.9),Vector3(4.5,3,0.28),wall,true)
 	_box(self,h+Vector3(0,2.85,4.9),Vector3(3.0,0.55,0.28),wall,true)
-	_box(self,h+Vector3(-2.2,3.2,0),Vector3(7.5,0.2,10.6),Color("#67574c"),true)
-	_box(self,h+Vector3(4.7,3.1,-1.0),Vector3(2.4,0.2,8.0),Color("#67574c"),true)
+	_box(self,h+Vector3(0,3.25,0),Vector3(12.6,0.25,10.6),Color("#514b43"),true)
+	for side in [-1,1]:
+		var roof := _box(self,h+Vector3(0,4.35,side*2.7),Vector3(13.0,0.22,5.9),Color("#765044"),true)
+		roof.rotation.x = side*0.36
+		_box(self,h+Vector3(side*3.6,1.65,5.08),Vector3(2.2,1.35,0.12),Color("#394f59"))
+		_box(self,h+Vector3(side*3.6,1.65,5.16),Vector3(0.09,1.35,0.1),Color("#c1b6a2"))
+	_box(self,h+Vector3(0,0.43,2.4),Vector3(3.2,0.12,2.2),Color("#68534a"))
+	_box(self,h+Vector3(0,0.65,1.2),Vector3(3.0,0.6,0.9),Color("#53685e"),true)
+	_box(self,h+Vector3(0,1.1,0.8),Vector3(3.0,0.7,0.25),Color("#53685e"))
+	_box(self,h+Vector3(-3.65,0.65,4.0),Vector3(2.0,0.65,0.55),Color("#564638"),true)
+	_box(self,h+Vector3(-3.65,1.4,4.0),Vector3(1.7,0.95,0.18),Color("#202b30"))
+	tv_screen = _box(self,h+Vector3(-3.65,1.4,3.89),Vector3(1.52,0.78,0.03),Color("#607e86"),true)
+	var screen_mat := StandardMaterial3D.new()
+	screen_mat.albedo_color = Color("#405e72")
+	screen_mat.emission_enabled = true
+	screen_mat.emission = Color("#7299ba")
+	tv_screen.material_override = screen_mat
+	var room_light := OmniLight3D.new()
+	room_light.light_color = Color("#ffe1b3")
+	room_light.light_energy = 0.65
+	room_light.omni_range = 9.0
+	add_child(room_light)
+	room_light.position = h+Vector3(0,2.8,0)
 	for i in range(3):
 		_box(self,h+Vector3(-3.9+i*3.4,0.55,-3.3),Vector3(2.2,0.4,1.1),Color("#6f5444"),true)
 		_box(self,h+Vector3(-3.9+i*3.4,0.8,-3.3),Vector3(2.05,0.18,1.0),Color("#a3a99b"))
-	for i in range(14):
-		var x := rng.randf_range(-5,5)
-		var z := rng.randf_range(6,10)
-		_box(self,h+Vector3(x,0.32,z),Vector3(0.3,0.2,0.5),Color("#847665"))
-	_sign(h+Vector3(0,3.45,5.1),"ДОМ")
+		_box(self,h+Vector3(-4.55+i*3.4,0.95,-3.3),Vector3(0.55,0.18,0.85),Color("#e4d8c3"))
+		_box(self,h+Vector3(-3.55+i*3.4,0.94,-3.3),Vector3(1.25,0.12,1.02),Color("#607d83"))
 	for i in range(3):
 		var model := _make_hero_model(i)
-		model.position = h+Vector3(-3.7+i*3.7,0.35,-1.2)
+		model.position = h+Vector3(-1.1+i*1.1,0.35,-0.5)
+		model.rotation.y = 0.0
 		hero_models.append(model)
 	# Mining district. Opening faces south; the tunnel can be explored on foot.
 	var m := Vector3(147,0,-147)
@@ -787,11 +888,23 @@ func _update_hero() -> void:
 		hero_button.text = HEROES[hero]
 
 func _cycle_hero() -> void:
+	if mission_index < 12 or not playing:
+		return
 	if active_car >= 0:
 		return
-	hero = (hero+1)%HEROES.size()
-	_update_hero()
-	_save_game()
+	var old_hero := hero
+	var next_hero := (hero+1)%HEROES.size()
+	var transition := create_tween()
+	transition.tween_property(switch_overlay,"color:a",1.0,0.18)
+	transition.tween_callback(func():
+		var destination := hero_models[next_hero].position
+		hero_models[old_hero].position = player.position
+		player.position = destination
+		player.velocity = Vector3.ZERO
+		hero = next_hero
+		_update_hero()
+		_save_game())
+	transition.tween_property(switch_overlay,"color:a",0.0,0.35)
 
 # Character meshes are built from original tapered and faceted geometry.
 # Design references: Miku Nakano, real-world Sunny (OMORI); Niko is original.
@@ -839,122 +952,50 @@ func _hero_wedge(parent: Node3D, points: PackedVector3Array, color: Color) -> vo
 func _make_hero_model(i: int) -> Node3D:
 	var root := Node3D.new()
 	add_child(root)
-	var skin := _hero_skin(i)
-	var hair: Color = [Color("#584136"),Color("#17191e"),Color("#9a5c51")][i]
-	var dark := Color("#272a32")
-	var top := _hero_color(i)
-	var pants: Color = [Color("#455764"),Color("#c1aa82"),Color("#436954")][i]
-	var shoulder: float = [0.245,0.202,0.218][i]
-	var height: float = [1.84,1.72,1.78][i]
-	var body_top := 1.29
-	var waist := 0.83
-	var hip := 0.73
-	var leg_color := dark if i == 2 else pants
-	for side in [-1,1]:
-		var x := side*0.115
-		if i == 0:
-			_hero_limb(root,Vector3(x,0.17,0),Vector3(x,hip,0),0.086,0.112,pants)
-		elif i == 1:
-			_hero_limb(root,Vector3(x,0.16,0),Vector3(x,0.30,0),0.069,0.073,Color("#f0efea"))
-			_hero_limb(root,Vector3(x,0.30,0),Vector3(x,0.54,0),0.073,0.088,skin)
-			_hero_limb(root,Vector3(x,0.53,0),Vector3(x,hip,0),0.112,0.115,pants)
-		else:
-			_hero_limb(root,Vector3(x,0.17,0),Vector3(x,hip,0),0.072,0.094,leg_color)
-		_hero_oval(root,Vector3(x,0.095,0.065),Vector3(0.205,0.16,0.34),dark)
-		_hero_oval(root,Vector3(x,0.055,0.065),Vector3(0.208,0.07,0.34),Color("#b6b7b0") if i == 0 else dark)
-	if i == 2:
-		_hero_limb(root,Vector3(0,0.58,0),Vector3(0,0.87,0),0.265,0.18,pants,14)
-		for k in range(12):
-			var angle := k*TAU/12
-			var out := Vector3(sin(angle),0,cos(angle))
-			_hero_limb(root,out*0.251+Vector3(0,0.59,0),out*0.177+Vector3(0,0.85,0),0.014,0.010,Color("#345746"),5)
-	else:
-		_hero_oval(root,Vector3(0,0.81,0),Vector3(0.43,0.25,0.30),pants)
-	# Torso tapers toward waist, with shoulders, collar, and distinct outfits.
-	_hero_limb(root,Vector3(0,waist,0),Vector3(0,body_top-0.09,0),0.18,shoulder,Color("#252937") if i==1 else top,12)
-	_hero_oval(root,Vector3(0,body_top-0.06,0),Vector3(shoulder*2,0.20,0.31),Color("#252937") if i==1 else top)
-	_hero_limb(root,Vector3(0,1.25,0),Vector3(0,1.43,0),0.092,0.087,skin)
-	for side in [-1,1]:
-		var sx := side*shoulder
-		var elbow := Vector3(side*(shoulder+0.075),0.96,0.015)
-		var wrist := Vector3(side*(shoulder+0.09),0.72,0.08)
-		if i == 1:
-			_hero_limb(root,Vector3(sx,1.21,0),Vector3(side*(shoulder+0.055),1.08,0),0.086,0.070,top)
-			_hero_limb(root,Vector3(side*(shoulder+0.055),1.08,0),elbow,0.069,0.057,skin)
-			_hero_limb(root,elbow,wrist,0.057,0.044,skin)
-		else:
-			_hero_limb(root,Vector3(sx,1.21,0),elbow,0.095,0.074,top)
-			_hero_limb(root,elbow,wrist,0.074,0.055,top)
-		_hero_oval(root,wrist+Vector3(0,-0.055,0.012),Vector3(0.105,0.15,0.105),skin)
-	# Small lapels, front panel, seams and buttons.
-	if i == 0:
-		_box(root,Vector3(0,1.065,0.19),Vector3(0.105,0.36,0.025),Color("#d6c6a9"))
-		for side in [-1,1]:
-			_box(root,Vector3(side*0.12,0.99,0.163),Vector3(0.105,0.045,0.024),Color("#754333"))
-		_box(root,Vector3(0,0.86,0.16),Vector3(0.36,0.055,0.05),Color("#71453a"))
-	else:
-		for side in [-1,1]:
-			var collar := _box(root,Vector3(side*0.055,1.25,0.16),Vector3(0.10,0.13,0.025),Color("#f2f1e9"))
-			collar.rotation.z = side*0.48
-		if i == 2:
-			for k in range(4):
-				_hero_oval(root,Vector3(0,0.93+k*0.079,0.185),Vector3(0.031,0.031,0.022),Color("#5b7994"))
-	# Head: a modeled jaw, ears, cheeks, eyes, nose, eyebrows and mouth.
-	var y := 1.58
-	var head_w: float = [0.39,0.35,0.38][i]
-	_hero_oval(root,Vector3(0,y,0),Vector3(head_w,0.48,0.39),skin)
-	_hero_oval(root,Vector3(0,y-0.12,0.018),Vector3(head_w*0.87,0.25,0.34),skin)
-	for side in [-1,1]:
-		_hero_oval(root,Vector3(side*head_w*0.49,y-0.005,0),Vector3(0.080,0.13,0.085),skin)
-		var ex := side*0.074
-		if i != 2 or side == 1:
-			_hero_oval(root,Vector3(ex,y+0.015,0.179),Vector3(0.093,0.067,0.037),Color("#fff6e8") if i != 1 else Color("#ddd6ca"))
-			_hero_oval(root,Vector3(ex,y+0.016,0.195),Vector3(0.048,0.053,0.023),Color("#5b83b9") if i==2 else dark)
-			_hero_oval(root,Vector3(ex-0.008,y+0.030,0.206),Vector3(0.015,0.015,0.009),Color("#ffffff"))
-		var brow := _box(root,Vector3(ex,y+0.078,0.174),Vector3(0.085,0.018,0.021),hair)
-		brow.rotation.z = -side*0.10
-	_hero_oval(root,Vector3(0,y-0.051,0.185),Vector3(0.066,0.075,0.085),skin.darkened(0.07))
-	_hero_oval(root,Vector3(0,y-0.126,0.175),Vector3(0.092,0.019,0.022),Color("#825b51"))
-	# Hair shell, then tapered locks. Hair on Miku covers one eye.
-	_hero_oval(root,Vector3(0,y+0.13,-0.035),Vector3(head_w+0.045,0.30,0.42),hair)
-	if i == 0:
-		for k in range(5):
-			var xx := -0.14+k*0.067
-			var lock := _hero_oval(root,Vector3(xx,y+0.19+(k%2)*0.035,0.095),Vector3(0.12,0.17,0.22),hair)
-			lock.rotation.z = -0.30
-		# Niko's original rust work jacket and side-swept brown hair.
-	elif i == 1:
-		for k in range(5):
-			var xx := -0.14+k*0.065
-			_hero_wedge(root,PackedVector3Array([Vector3(xx-0.045,y+0.20,0.14),Vector3(xx+0.055,y+0.19,0.16),Vector3(xx+0.018,y+0.012+(k%2)*0.036,0.205),Vector3(xx,y+0.11,0.09)]),hair)
-		for side in [-1,1]:
-			_hero_oval(root,Vector3(side*0.16,y+0.045,-0.04),Vector3(0.11,0.23,0.30),hair)
-	else:
-		_hero_oval(root,Vector3(0,y-0.10,-0.13),Vector3(0.42,0.64,0.23),hair)
-		for side in [-1,1]:
-			var lock := _hero_oval(root,Vector3(side*0.184,y-0.07,-0.015),Vector3(0.14,0.55,0.22),hair)
-			lock.rotation.z = side*0.10
-		var fringe := _hero_oval(root,Vector3(-0.082,y+0.06,0.177),Vector3(0.17,0.31,0.115),hair)
-		fringe.rotation.z = -0.45
-		_hero_oval(root,Vector3(0.087,y+0.16,0.14),Vector3(0.19,0.12,0.18),hair)
-		# Signature blue headphones rest around her neck.
-		var band := TorusMesh.new()
-		band.inner_radius = 0.105
-		band.outer_radius = 0.13
-		band.rings = 20
-		band.ring_segments = 8
-		var bm := MeshInstance3D.new()
-		bm.mesh = band
-		bm.material_override = _material(Color("#36547c"))
-		root.add_child(bm)
-		bm.position = Vector3(0,1.30,0.015)
-		for side in [-1,1]:
-			_hero_oval(root,Vector3(side*0.13,1.235,0.108),Vector3(0.105,0.145,0.12),Color("#346ab0"))
-			_hero_oval(root,Vector3(side*0.15,1.235,0.17),Vector3(0.062,0.095,0.025),Color("#85b6df"))
-	root.scale = Vector3.ONE*(height/1.82)
+	var scenes: Array[PackedScene] = [preload("res://characters/Niko.glb"), preload("res://characters/Sunny.glb"), preload("res://characters/Miku-Nakano.glb")]
+	var model := scenes[i].instantiate() as Node3D
+	root.add_child(model)
+	var bounds := AABB()
+	var first := true
+	for item in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := item as MeshInstance3D
+		var local_bounds: AABB = root.global_transform.affine_inverse() * mesh_instance.global_transform * mesh_instance.get_aabb()
+		bounds = local_bounds if first else bounds.merge(local_bounds)
+		first = false
+	if not first and bounds.size.y > 0.001:
+		var factor: float = 1.78 / bounds.size.y
+		model.scale *= factor
+		model.position -= Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z) * factor
 	var tag := Label3D.new()
 	tag.text = HEROES[i]
-	tag.position = Vector3(0,2.0,0)
+	tag.position = Vector3(0,1.98,0)
+	tag.font_size = 24
+	tag.pixel_size = 0.003
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	root.add_child(tag)
 	return root
+
+func _make_menu_camera() -> void:
+	menu_camera = Camera3D.new()
+	add_child(menu_camera)
+	menu_camera.position = Vector3(25.8,2.1,24.5)
+	menu_camera.look_at(Vector3(21,1.15,20.3))
+	menu_camera.fov = 70
+	menu_camera.make_current()
+	for model in hero_models:
+		model.show()
+
+func _process(dt: float) -> void:
+	scene_time += dt
+	if is_instance_valid(tv_screen):
+		var mat := tv_screen.material_override as StandardMaterial3D
+		mat.emission_energy_multiplier = 0.65 + sin(scene_time*3.0)*0.12
+	if not playing and is_instance_valid(menu_camera):
+		menu_camera.position.x = 25.8 + sin(scene_time*0.2)*0.25
+		menu_camera.look_at(Vector3(21,1.15,20.3))
+
+func _exit_tree() -> void:
+	# Release procedural meshes before Godot 4.3 tears down the dummy renderer.
+	if DisplayServer.get_name() == "headless":
+		for item in find_children("*", "MeshInstance3D", true, false):
+			item.mesh = null
