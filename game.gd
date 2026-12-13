@@ -4,7 +4,7 @@ var rng := RandomNumberGenerator.new()
 const HOME := Vector3(21,0.3,22)
 const HEROES := ["Нико", "Санни", "Мику"]
 var hero := 0
-var chapter: Node
+var chapter
 var hero_models: Array[Node3D] = []
 var hero_sleeve: MeshInstance3D
 var hero_hand_skin: Array[MeshInstance3D] = []
