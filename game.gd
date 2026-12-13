@@ -130,8 +130,8 @@ func _make_environment() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#58a8ef")
-	sky_mat.sky_horizon_color = Color("#d3edff")
+	sky_mat.sky_top_color = Color("#648da9")
+	sky_mat.sky_horizon_color = Color("#b9c9cc")
 	sky_mat.ground_horizon_color = Color("#b5c8bf")
 	sky.sky_material = sky_mat
 	env.sky = sky
@@ -150,7 +150,7 @@ func _make_environment() -> void:
 	sun.light_energy = 0.75
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 70.0
-	_box(self, Vector3(0,-0.5,0), Vector3(358,1,358), Color("#83ae65"), true)
+	_box(self, Vector3(0,-0.5,0), Vector3(358,1,358), Color("#637c4d"), true)
 
 func _make_city() -> void:
 	for i in range(-4,5):
@@ -165,7 +165,7 @@ func _make_city() -> void:
 	for x in range(-4,4):
 		for z in range(-4,4):
 			var center := Vector3((x+0.5)*ROAD,0,(z+0.5)*ROAD)
-			_box(self, center+Vector3(0,0.11,0), Vector3(31,0.22,31), Color("#d1cfbc"))
+			_box(self, center+Vector3(0,0.11,0), Vector3(31,0.22,31), Color("#92918a"))
 			if (x == 0 and z == 0) or (x == 3 and z == -4):
 				continue
 			if (x+z+16)%5 == 0:
@@ -189,14 +189,17 @@ func _tree(p: Vector3) -> void:
 
 func _building(p: Vector3, h: float, w: float, d: float) -> void:
 	var palette := [Color("#f1c79a"),Color("#e4a093"),Color("#e8e2c9"),Color("#9dbbd1"),Color("#c4b8db")]
-	var color: Color = palette[rng.randi_range(0,palette.size()-1)]
+	var color: Color = palette[rng.randi_range(0,palette.size()-1)].darkened(0.18)
 	_box(self,p+Vector3(0,h/2+0.2,0),Vector3(w,h,d),color,true)
 	_box(self,p+Vector3(0,h+0.35,0),Vector3(w+0.5,0.4,d+0.5),Color("#696b79"))
 	_box(self,p+Vector3(0,1.3,d/2+0.03),Vector3(1.4,2.2,0.1),Color("#65564c"))
+	_box(self,p+Vector3(0,0.45,0),Vector3(w+0.15,0.65,d+0.15),Color("#77756d"))
+	_box(self,p+Vector3(0,2.55,d/2+0.55),Vector3(2.7,0.18,1.4),Color("#555b57"))
 	for floor_i in range(1,int(h/2.5)+1):
 		var y := floor_i*2.35
 		if y > h-0.8:
 			break
+		_box(self,p+Vector3(0,y-0.8,0),Vector3(w+0.12,0.13,d+0.12),color.darkened(0.2))
 		for side in [-1,1]:
 			for k in range(3):
 				_box(self,p+Vector3((k-1)*w/3.5,y,side*(d/2+0.045)),Vector3(1.25,1.25,0.09),Color("#58778d"))
@@ -343,10 +346,10 @@ func _button(parent: Control, text_value: String, at: Vector2, dimensions: Vecto
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size",22)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.08,0.13,0.17,0.70)
-	style.border_color = Color(1,1,1,0.5)
+	style.bg_color = Color(0.035,0.075,0.07,0.88)
+	style.border_color = Color("#678c7e")
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(20)
+	style.set_corner_radius_all(5)
 	b.add_theme_stylebox_override("normal",style)
 	b.add_theme_stylebox_override("hover",style)
 	var pressed := style.duplicate() as StyleBoxFlat
@@ -365,9 +368,9 @@ func _make_ui() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stats = _label(hud,"",Vector2(24,18),25)
-	mission_label = _label(hud,"",Vector2(24,100),20)
-	map_label = _label(hud,"",Vector2(24,132),18)
-	crosshair = _label(hud,"+",Vector2(627,335),38)
+	mission_label = _label(hud,"",Vector2(24,65),20)
+	map_label = _label(hud,"",Vector2(24,92),16)
+	crosshair = _label(hud,"+",Vector2(635,350),18)
 	stick = Control.new()
 	hud.add_child(stick)
 	stick.position = Vector2(22,470)
@@ -396,10 +399,10 @@ func _make_ui() -> void:
 	note_label = _label(hud,"",Vector2(350,55),22)
 	note_label.modulate = Color("#ffe4a0")
 	hero_button = _button(hud,"Нико",Vector2(1030,20),Vector2(135,62),_cycle_hero)
-	var fire := _button(hud,"ШЛЕПОК",Vector2(1115,470),Vector2(135,135),Callable())
+	var fire := _button(hud,"ШЛЕПОК",Vector2(1130,490),Vector2(120,100),Callable())
 	fire.button_down.connect(func(): firing=true)
 	fire.button_up.connect(func(): firing=false)
-	_button(hud,"ПРЫЖОК",Vector2(1010,600),Vector2(108,85),_jump)
+	_button(hud,"ПРЫЖОК",Vector2(1120,610),Vector2(130,65),_jump)
 
 	_button(hud,"II",Vector2(1180,20),Vector2(70,62),_pause_game)
 	menu = Control.new()
@@ -409,11 +412,11 @@ func _make_ui() -> void:
 	shade.color = Color(0.03,0.10,0.14,0.81)
 	menu.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_label(menu,"SAN VERO",Vector2(100,70),100)
-	_label(menu,"Остров тайн",Vector2(108,190),44)
+	_label(menu,"KNIGHT DALL",Vector2(100,70),76)
+	_label(menu,"A DARLING JOURNEY",Vector2(108,160),32)
 	_label(menu,"Балтийское море • исчезновения с 1947 года",Vector2(108,258),24)
 	_label(menu,"Нико  /  Санни  /  Мику",Vector2(108,310),28)
-	_label(menu,"Старые шахты закрыты.\nГоворят, там пропадают люди.\nНо так ли это?",Vector2(655,200),28)
+	_label(menu,"РАЙОН 01\nТри друга. Один дом.\nТри дня на оплату жилья.",Vector2(655,200),28)
 	_button(menu,"ИГРАТЬ / ПРОДОЛЖИТЬ",Vector2(110,390),Vector2(400,85),_start_game)
 	_button(menu,"НОВАЯ ИГРА",Vector2(110,490),Vector2(400,75),_new_game)
 	_label(menu,"Джойстик • свайп для обзора • смена героя",Vector2(110,610),22)
@@ -756,16 +759,21 @@ func _make_landmarks() -> void:
 		_box(self,h+Vector3(side*5.9,1.65,0),Vector3(0.28,3,10),wall,true)
 		_box(self,h+Vector3(side*3.65,1.65,4.9),Vector3(4.5,3,0.28),wall,true)
 	_box(self,h+Vector3(0,2.85,4.9),Vector3(3.0,0.55,0.28),wall,true)
-	_box(self,h+Vector3(-2.2,3.2,0),Vector3(7.5,0.2,10.6),Color("#67574c"),true)
-	_box(self,h+Vector3(4.7,3.1,-1.0),Vector3(2.4,0.2,8.0),Color("#67574c"),true)
+	_box(self,h+Vector3(0,3.25,0),Vector3(12.6,0.25,10.6),Color("#514b43"),true)
+	for side in [-1,1]:
+		var roof := _box(self,h+Vector3(0,4.35,side*2.7),Vector3(13.0,0.22,5.9),Color("#765044"))
+		roof.rotation.x = side*0.36
+		_box(self,h+Vector3(side*3.6,1.65,5.08),Vector3(2.2,1.35,0.12),Color("#394f59"))
+		_box(self,h+Vector3(side*3.6,1.65,5.16),Vector3(0.09,1.35,0.1),Color("#c1b6a2"))
+	_box(self,h+Vector3(0,0.43,2.4),Vector3(3.2,0.12,2.2),Color("#68534a"))
+	_box(self,h+Vector3(0,0.65,1.2),Vector3(3.0,0.6,0.9),Color("#53685e"),true)
+	_box(self,h+Vector3(0,1.1,0.8),Vector3(3.0,0.7,0.25),Color("#53685e"))
+	_box(self,h+Vector3(0,0.65,4.0),Vector3(2.0,0.65,0.55),Color("#564638"),true)
+	_box(self,h+Vector3(0,1.4,4.0),Vector3(1.7,0.95,0.18),Color("#202b30"))
+	_box(self,h+Vector3(0,1.4,3.89),Vector3(1.52,0.78,0.03),Color("#607e86"))
 	for i in range(3):
 		_box(self,h+Vector3(-3.9+i*3.4,0.55,-3.3),Vector3(2.2,0.4,1.1),Color("#6f5444"),true)
 		_box(self,h+Vector3(-3.9+i*3.4,0.8,-3.3),Vector3(2.05,0.18,1.0),Color("#a3a99b"))
-	for i in range(14):
-		var x := rng.randf_range(-5,5)
-		var z := rng.randf_range(6,10)
-		_box(self,h+Vector3(x,0.32,z),Vector3(0.3,0.2,0.5),Color("#847665"))
-	_sign(h+Vector3(0,3.45,5.1),"ДОМ")
 	for i in range(3):
 		var model := _make_hero_model(i)
 		model.position = h+Vector3(-3.7+i*3.7,0.35,-1.2)
