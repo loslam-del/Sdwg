@@ -7,8 +7,6 @@ const DIM = Color("#84a5a9")
 const AMBER = Color("#ffae65")
 var game
 var page: Control
-var led: ColorRect
-var clock: Label
 var paused := false
 
 func setup(world):
@@ -26,22 +24,11 @@ func setup(world):
 		for y in [24,695]:
 			rect(self,x if x<100 else x-19,y,20,2,Color("#95b7b9ac"))
 			rect(self,x,y if y<100 else y-18,2,20,Color("#95b7b9ac"))
-	for i in 5:
-		rect(self,68+i*6,67-4*i,4,5+4*i,ICE)
-	caption(self,"SAN VERO   /   CH 01",112,49,17,ICE)
-	led = rect(self,1063,56,10,10,AMBER)
-	caption(self,"REC",1084,47,19,PAPER)
-	clock = caption(self,"00:00:00",1136,49,16,PAPER)
-	caption(self,"CAM 01   /   ДОМ 21",1021,644,16,PAPER)
+	caption(self,"CAM 01",1156,644,16,PAPER)
 	page = Control.new()
 	add_child(page)
 	page.size = Vector2(1280,720)
 	home()
-
-func _process(_dt):
-	if not is_visible_in_tree() or not led: return
-	led.modulate.a = .4+.6*absf(sin(Time.get_ticks_msec()*.002))
-	clock.text = Time.get_time_string_from_system()
 
 func rect(parent,x,y,w,h,tint):
 	var r := ColorRect.new()
@@ -101,9 +88,8 @@ func row(text,y,callback,hot=false,width=392,height=64):
 func home():
 	clean()
 	var has_save:bool = game.slot_data(game.slot).size()>0
-	caption(page,"KNIGHT DALL",65,107,103,Color("#30768a"),FACE)
-	caption(page,"KNIGHT DALL",68,105,103,PAPER,FACE)
-	caption(page,"A  D A R L I N G   J O U R N E Y",72,221,19,ICE)
+	caption(page,"SAN VERO",65,119,129,Color("#30768a"),FACE)
+	caption(page,"SAN VERO",68,117,129,PAPER,FACE)
 	rect(page,69,267,392,1,Color("#54716e"))
 	var y = 309
 	if has_save:
@@ -112,9 +98,6 @@ func home():
 	row("+   НОВАЯ ИГРА",y,func(): slots(true),not has_save)
 	row("≡   СОХРАНЕНИЯ",y+73,func(): slots(false))
 	row("⚙   НАСТРОЙКИ",y+146,game.chapter.open_settings)
-	caption(page,"ГЛАВА 01   /   ДО ПОСЛЕДНЕГО ДОЛЛАРА",69,615,16,ICE)
-	var status = "V.0.3.0    //    %s" % ("ПАУЗА" if paused else "СИГНАЛ СТАБИЛЕН")
-	caption(page,status,69,645,15,DIM)
 
 func slots(fresh:bool):
 	clean()
